@@ -3,7 +3,9 @@ package store
 import (
 	"context"
 	"errors"
+	"math/rand/v2"
 	"sync"
+	"time"
 
 	apperrors "golang-hexagonal-base/internal/shared/errors"
 
@@ -109,4 +111,86 @@ func Work(ctx context.Context, root *gorm.DB) (conn *gorm.DB, inTx bool, err err
 		return nil, false, ErrTransactionClosed
 	}
 	return state.tx.WithContext(ctx), true, nil
+}
+
+// RetryPolicy bounds Retry. Zero fields fall back to DefaultRetryPolicy.
+type RetryPolicy struct {
+	// MaxAttempts is the total number of calls to fn, including the first.
+	MaxAttempts int
+	// BaseDelay is the backoff ceiling after the first failure; it doubles
+	// on each further failure up to MaxDelay. The actual wait is a random
+	// value between zero and that ceiling (full jitter).
+	BaseDelay time.Duration
+	MaxDelay  time.Duration
+}
+
+// DefaultRetryPolicy is used by Retry.
+var DefaultRetryPolicy = RetryPolicy{MaxAttempts: 3, BaseDelay: 20 * time.Millisecond, MaxDelay: 200 * time.Millisecond}
+
+// Retry calls fn and calls it again, with jittered exponential backoff, when
+// PostgreSQL aborted the transaction in a way that a fresh attempt can
+// resolve: a deadlock (40P01) or a serialization failure (40001), reported as
+// apperrors.ErrRepositoryRetryTransaction. Any other error, including a
+// connection loss during COMMIT whose outcome is unknown, is returned
+// immediately and never retried.
+//
+// A service opts in explicitly and wraps the whole unit of work, so every
+// attempt gets a fresh transaction:
+//
+//	err := store.Retry(ctx, func(ctx context.Context) error {
+//		return s.uow.UnitOfWork(ctx, func(txCtx context.Context) error {
+//			...
+//		})
+//	})
+//
+// Only wrap a use case that is safe to run more than once: assign result
+// variables inside the callback so a failed attempt leaves nothing behind, do
+// no external I/O inside it, and publish events after Retry returns nil.
+// Retry refuses to run inside a transaction (ErrNestedTransaction), since an
+// aborted transaction cannot be continued. It stops waiting as soon as ctx is
+// done. When attempts run out it returns the last error.
+func Retry(ctx context.Context, fn func(context.Context) error) error {
+	return RetryWith(ctx, DefaultRetryPolicy, fn)
+}
+
+// RetryWith is Retry with an explicit policy.
+func RetryWith(ctx context.Context, policy RetryPolicy, fn func(context.Context) error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if fn == nil {
+		return errors.New("retry: missing callback")
+	}
+	if ctx.Value(controlTxKey{}) != nil {
+		return ErrNestedTransaction
+	}
+	if policy.MaxAttempts < 1 {
+		policy.MaxAttempts = DefaultRetryPolicy.MaxAttempts
+	}
+	if policy.BaseDelay <= 0 {
+		policy.BaseDelay = DefaultRetryPolicy.BaseDelay
+	}
+	if policy.MaxDelay < policy.BaseDelay {
+		policy.MaxDelay = max(policy.BaseDelay, DefaultRetryPolicy.MaxDelay)
+	}
+
+	ceiling := policy.BaseDelay
+	for attempt := 1; ; attempt++ {
+		err := fn(ctx)
+		if err == nil || attempt >= policy.MaxAttempts || !isRetryable(err) {
+			return err
+		}
+		timer := time.NewTimer(rand.N(ceiling + 1))
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+		ceiling = min(ceiling*2, policy.MaxDelay)
+	}
+}
+
+func isRetryable(err error) bool {
+	return errors.Is(WrapGORMError(err), apperrors.ErrRepositoryRetryTransaction)
 }
