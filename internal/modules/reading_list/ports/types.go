@@ -1,16 +1,16 @@
 package ports
 
 import (
+	coreports "go-foundry/internal/modules/core/ports"
 	"go-foundry/internal/modules/reading_list/domain"
-	tenant "go-foundry/internal/modules/tenant/domain"
 )
 
 // Re-export the tenant identifiers used by the module's port contracts.
 type (
-	TenantID   = tenant.TenantID
-	UserID     = tenant.UserID
-	Permission = tenant.Permission
-	Access     = tenant.Access
+	TenantID   = coreports.TenantID
+	UserID     = coreports.UserID
+	Permission = coreports.Permission
+	Access     = coreports.Access
 )
 
 // ItemInput contains the complete editable fields for a reading list item.

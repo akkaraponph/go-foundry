@@ -5,9 +5,10 @@ import (
 	"go-foundry/internal/modules/reading_list/adapters/handlers/dto"
 	"strings"
 
-	"go-foundry/internal/adapters/http/tenanthttp"
+	middlewares "go-foundry/internal/adapters/http/middlewares"
+	httputils "go-foundry/internal/adapters/http/utils"
+	coreports "go-foundry/internal/modules/core/ports"
 	"go-foundry/internal/modules/reading_list/ports"
-	tenant "go-foundry/internal/modules/tenant/domain"
 	"go-foundry/internal/platform/httpresponse"
 
 	"github.com/gofiber/fiber/v3"
@@ -39,25 +40,25 @@ func RegisterTenantRoutes(router fiber.Router, h *TenantHandler) {
 }
 
 func (h *TenantHandler) Create(c fiber.Ctx) error {
-	actor, err := tenanthttp.ActorFromCtx(c)
+	actor, err := middlewares.ActorFromCtx(c)
 	if err != nil {
 		return err
 	}
-	wsID, err := tenanthttp.BindPathParam(c, "workspaceID", "invalid workspace id")
+	wsID, err := httputils.BindPathParam(c, "workspaceID", "invalid workspace id")
 	if err != nil {
 		return err
 	}
 	var req dto.TenantItemRequest
-	if err := tenanthttp.DecodeStrictJSON(c, &req); err != nil {
+	if err := httputils.DecodeStrictJSON(c, &req); err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(c.Context(), tenanthttp.RequestTimeout)
+	ctx, cancel := context.WithTimeout(c.Context(), httputils.RequestTimeout)
 	defer cancel()
-	input, err := h.validateTenantItemInput(ctx, actor, tenant.TenantID(wsID), req)
+	input, err := h.validateTenantItemInput(ctx, actor, coreports.TenantID(wsID), req)
 	if err != nil {
 		return err
 	}
-	item, err := h.items.Create(ctx, actor, tenant.TenantID(wsID), input).Get()
+	item, err := h.items.Create(ctx, actor, coreports.TenantID(wsID), input).Get()
 	if err != nil {
 		return err
 	}
@@ -65,21 +66,21 @@ func (h *TenantHandler) Create(c fiber.Ctx) error {
 }
 
 func (h *TenantHandler) GetByID(c fiber.Ctx) error {
-	actor, err := tenanthttp.ActorFromCtx(c)
+	actor, err := middlewares.ActorFromCtx(c)
 	if err != nil {
 		return err
 	}
-	wsID, err := tenanthttp.BindPathParam(c, "workspaceID", "invalid workspace id")
+	wsID, err := httputils.BindPathParam(c, "workspaceID", "invalid workspace id")
 	if err != nil {
 		return err
 	}
-	id, err := tenanthttp.BindPathParam(c, "id", "invalid reading list item id")
+	id, err := httputils.BindPathParam(c, "id", "invalid reading list item id")
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(c.Context(), tenanthttp.RequestTimeout)
+	ctx, cancel := context.WithTimeout(c.Context(), httputils.RequestTimeout)
 	defer cancel()
-	item, err := h.items.GetByID(ctx, actor, tenant.TenantID(wsID), id).Get()
+	item, err := h.items.GetByID(ctx, actor, coreports.TenantID(wsID), id).Get()
 	if err != nil {
 		return err
 	}
@@ -87,21 +88,21 @@ func (h *TenantHandler) GetByID(c fiber.Ctx) error {
 }
 
 func (h *TenantHandler) List(c fiber.Ctx) error {
-	actor, err := tenanthttp.ActorFromCtx(c)
+	actor, err := middlewares.ActorFromCtx(c)
 	if err != nil {
 		return err
 	}
-	wsID, err := tenanthttp.BindPathParam(c, "workspaceID", "invalid workspace id")
+	wsID, err := httputils.BindPathParam(c, "workspaceID", "invalid workspace id")
 	if err != nil {
 		return err
 	}
-	page, pageSize, err := tenanthttp.BindPagination(c)
+	page, pageSize, err := httputils.BindPagination(c)
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(c.Context(), tenanthttp.RequestTimeout)
+	ctx, cancel := context.WithTimeout(c.Context(), httputils.RequestTimeout)
 	defer cancel()
-	result, err := h.items.List(ctx, actor, tenant.TenantID(wsID), page, pageSize).Get()
+	result, err := h.items.List(ctx, actor, coreports.TenantID(wsID), page, pageSize).Get()
 	if err != nil {
 		return err
 	}
@@ -109,29 +110,29 @@ func (h *TenantHandler) List(c fiber.Ctx) error {
 }
 
 func (h *TenantHandler) Update(c fiber.Ctx) error {
-	actor, err := tenanthttp.ActorFromCtx(c)
+	actor, err := middlewares.ActorFromCtx(c)
 	if err != nil {
 		return err
 	}
-	wsID, err := tenanthttp.BindPathParam(c, "workspaceID", "invalid workspace id")
+	wsID, err := httputils.BindPathParam(c, "workspaceID", "invalid workspace id")
 	if err != nil {
 		return err
 	}
-	id, err := tenanthttp.BindPathParam(c, "id", "invalid reading list item id")
+	id, err := httputils.BindPathParam(c, "id", "invalid reading list item id")
 	if err != nil {
 		return err
 	}
 	var req dto.TenantItemRequest
-	if err := tenanthttp.DecodeStrictJSON(c, &req); err != nil {
+	if err := httputils.DecodeStrictJSON(c, &req); err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(c.Context(), tenanthttp.RequestTimeout)
+	ctx, cancel := context.WithTimeout(c.Context(), httputils.RequestTimeout)
 	defer cancel()
-	input, err := h.validateTenantItemInput(ctx, actor, tenant.TenantID(wsID), req)
+	input, err := h.validateTenantItemInput(ctx, actor, coreports.TenantID(wsID), req)
 	if err != nil {
 		return err
 	}
-	item, err := h.items.Update(ctx, actor, tenant.TenantID(wsID), id, input).Get()
+	item, err := h.items.Update(ctx, actor, coreports.TenantID(wsID), id, input).Get()
 	if err != nil {
 		return err
 	}
@@ -139,21 +140,21 @@ func (h *TenantHandler) Update(c fiber.Ctx) error {
 }
 
 func (h *TenantHandler) Delete(c fiber.Ctx) error {
-	actor, err := tenanthttp.ActorFromCtx(c)
+	actor, err := middlewares.ActorFromCtx(c)
 	if err != nil {
 		return err
 	}
-	wsID, err := tenanthttp.BindPathParam(c, "workspaceID", "invalid workspace id")
+	wsID, err := httputils.BindPathParam(c, "workspaceID", "invalid workspace id")
 	if err != nil {
 		return err
 	}
-	id, err := tenanthttp.BindPathParam(c, "id", "invalid reading list item id")
+	id, err := httputils.BindPathParam(c, "id", "invalid reading list item id")
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(c.Context(), tenanthttp.RequestTimeout)
+	ctx, cancel := context.WithTimeout(c.Context(), httputils.RequestTimeout)
 	defer cancel()
-	if _, err := h.items.Delete(ctx, actor, tenant.TenantID(wsID), id).Get(); err != nil {
+	if _, err := h.items.Delete(ctx, actor, coreports.TenantID(wsID), id).Get(); err != nil {
 		return err
 	}
 	return httpresponse.NoContent(c)
@@ -161,8 +162,8 @@ func (h *TenantHandler) Delete(c fiber.Ctx) error {
 
 func (h *TenantHandler) validateTenantItemInput(
 	ctx context.Context,
-	actor tenant.UserID,
-	wsID tenant.TenantID,
+	actor coreports.UserID,
+	wsID coreports.TenantID,
 	req dto.TenantItemRequest,
 ) (ports.ItemInput, error) {
 	var title, link string
@@ -173,7 +174,7 @@ func (h *TenantHandler) validateTenantItemInput(
 		link = strings.TrimSpace(*req.URL)
 	}
 	if req.Title == nil || req.URL == nil || title == "" || len(title) > maxTitleLength || link == "" || len(link) > maxURLLength {
-		if _, authErr := h.auth.Require(ctx, actor, wsID, tenant.PermissionResourcesWrite); authErr != nil {
+		if _, authErr := h.auth.Require(ctx, actor, wsID, coreports.PermissionResourcesWrite); authErr != nil {
 			return ports.ItemInput{}, authErr
 		}
 		return ports.ItemInput{}, fiber.NewError(fiber.StatusUnprocessableEntity, "invalid reading list item title or url")

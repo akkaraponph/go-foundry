@@ -1,0 +1,55 @@
+name: go-foundry-pgstream
+
+include:
+  - ../redpanda/docker-compose.yaml
+
+services:
+  gofoundary-pgstream-db:
+    build:
+      context: .
+      dockerfile: Dockerfile.postgres
+    # PostgreSQL 18.6+ restricts logical output plugins; explicitly trust the
+    # locally installed wal2json plugin for this isolated development source.
+    command:
+      - postgres
+      - -c
+      - wal_level=logical
+      - -c
+      - output_plugin_libraries=pgoutput,wal2json
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-hexagonal}
+      POSTGRES_USER: ${POSTGRES_USER:-hexagonal}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in environment or .env}
+    ports:
+      - "127.0.0.1:${PGSTREAM_POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - pgstream-postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  gofoundary-pgstream:
+    image: ghcr.io/xataio/pgstream:1.6.0
+    user: "65532:65532"
+    restart: unless-stopped
+    command: ["run", "--init"]
+    environment:
+      PGSTREAM_POSTGRES_LISTENER_URL: ${PGSTREAM_POSTGRES_LISTENER_URL:?set PGSTREAM_POSTGRES_LISTENER_URL in environment or .env}
+      PGSTREAM_POSTGRES_REPLICATION_SLOT_NAME: pgstream_local_slot
+      PGSTREAM_POSTGRES_REPLICATION_PLUGIN_ADD_TABLES: public.outbox_events
+      PGSTREAM_FILTER_INCLUDE_TABLES: public.outbox_events
+      PGSTREAM_KAFKA_WRITER_SERVERS: gofoundary-redpanda-0:9092
+      PGSTREAM_KAFKA_TOPIC_NAME: outbox.events
+      PGSTREAM_KAFKA_TOPIC_PARTITIONS: 1
+      PGSTREAM_KAFKA_TOPIC_REPLICATION_FACTOR: 1
+      PGSTREAM_KAFKA_TOPIC_AUTO_CREATE: "true"
+    depends_on:
+      gofoundary-pgstream-db:
+        condition: service_healthy
+      gofoundary-redpanda-0:
+        condition: service_healthy
+
+volumes:
+  pgstream-postgres-data:

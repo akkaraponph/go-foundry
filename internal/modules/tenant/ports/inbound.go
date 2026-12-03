@@ -3,15 +3,14 @@ package ports
 import (
 	"context"
 
+	coreports "go-foundry/internal/modules/core/ports"
 	domain "go-foundry/internal/modules/tenant/domain"
 
 	"github.com/samber/mo"
 )
 
-// Authorizer exposes tenant access checks to resource modules and adapters.
-type Authorizer interface {
-	Require(ctx context.Context, actor UserID, tenant TenantID, permission Permission) (Access, error)
-}
+// Authorizer is the shared workspace authorization contract.
+type Authorizer = coreports.WorkspaceAuthorizer
 
 // WorkspaceService exposes workspace and membership use cases to driving adapters.
 type WorkspaceService interface {

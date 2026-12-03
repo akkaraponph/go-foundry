@@ -4,8 +4,6 @@ package integration_test
 
 import (
 	"errors"
-	"fmt"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -17,18 +15,17 @@ import (
 	tenant "go-foundry/internal/modules/tenant/domain"
 	tenantports "go-foundry/internal/modules/tenant/ports"
 	tenantservices "go-foundry/internal/modules/tenant/services"
-	todopg "go-foundry/internal/modules/todo/adapters/postgres"
+	todopg "go-foundry/internal/modules/todo/adapters/repositories"
 	todoports "go-foundry/internal/modules/todo/ports"
 	todoservices "go-foundry/internal/modules/todo/services"
 	"go-foundry/internal/platform/database/store"
 	apperrors "go-foundry/internal/shared/errors"
-	"go-foundry/internal/shared/serviceopt"
 )
 
 // These tests cover, against real PostgreSQL + RLS, the tenant resource
 // service behavior that fake unit-of-work unit tests used to cover:
 // authorization denial happens before any work, repository errors return the
-// zero value, and the injected clock and ID generator reach stored rows.
+// zero value, and generated IDs and timestamps reach stored rows.
 
 // tenantResourceFixture owns two workspaces:
 //
@@ -74,18 +71,19 @@ func newTenantResourceFixture(t *testing.T) tenantResourceFixture {
 	}
 }
 
-// countingIDs returns sequential IDs and counts calls, so a test can prove a
-// denied request stopped before building a record.
-type countingIDs struct {
-	prefix string
-	calls  atomic.Int32
+func recentTimestamp(t *testing.T, got, before, after time.Time) {
+	t.Helper()
+	if got.Before(before) || got.After(after) {
+		t.Fatalf("timestamp %v outside create window %v..%v", got, before, after)
+	}
 }
 
-func (c *countingIDs) next() string { return fmt.Sprintf("%s-%d", c.prefix, c.calls.Add(1)) }
-
-// fixedClock has sub-second precision that PostgreSQL timestamptz keeps
-// (microseconds), so a round trip can be compared exactly.
-var fixedClock = time.Date(2026, 12, 3, 10, 30, 0, 123456000, time.UTC)
+func persistedTimestamp(t *testing.T, got, created time.Time) {
+	t.Helper()
+	if delta := got.Sub(created); delta < -time.Microsecond || delta > time.Microsecond {
+		t.Fatalf("persisted timestamp %v differs from created timestamp %v", got, created)
+	}
+}
 
 func errorKind(err error) (apperrors.Kind, bool) {
 	var appErr *apperrors.Error
@@ -114,32 +112,31 @@ var deniedActors = []struct {
 	{"", tenant.ErrUnauthenticated},
 }
 
-func TestV5_TenantTodoServiceAuthorizationErrorsAndInjectedDeps(t *testing.T) {
+func TestV5_TenantTodoServiceAuthorizationErrorsAndPersistence(t *testing.T) {
 	fx := newTenantResourceFixture(t)
 	ctx := t.Context()
-	ids := &countingIDs{prefix: "todo"}
-	svc := todoservices.NewTenantService(fx.auth, fx.scoped, todopg.NewRepository(fx.scoped),
-		serviceopt.WithClock(func() time.Time { return fixedClock }),
-		serviceopt.WithIDGenerator(ids.next),
-	)
+	svc := todoservices.NewTenantService(fx.auth, fx.scoped, todopg.NewRepository(fx.scoped))
 
-	// Injected clock and ID generator reach the stored row.
+	before := time.Now()
 	created, err := svc.Create(ctx, "u-owner", fx.wsA, todoports.TodoInput{Title: "Write tests"}).Get()
+	after := time.Now()
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	if created.ID != "todo-1" || !created.CreatedAt.Equal(fixedClock) {
-		t.Fatalf("created = %+v, want ID todo-1 at %v", created, fixedClock)
+	if created.ID == "" {
+		t.Fatalf("created = %+v, want non-empty ID", created)
 	}
+	recentTimestamp(t, created.CreatedAt, before, after)
 	stored, err := svc.GetByID(ctx, "u-owner", fx.wsA, created.ID).Get()
 	if err != nil {
 		t.Fatalf("GetByID: %v", err)
 	}
-	if stored.ID != "todo-1" || !stored.CreatedAt.Equal(fixedClock) || stored.Title != "Write tests" {
-		t.Fatalf("stored = %+v, want the injected ID and clock", stored)
+	if stored.ID != created.ID || stored.Title != "Write tests" {
+		t.Fatalf("stored = %+v, want created ID and title", stored)
 	}
+	persistedTimestamp(t, stored.CreatedAt, created.CreatedAt)
 
-	// Denied actors: matching error, zero value, no ID generated, nothing written.
+	// Denied actors: matching error, zero value, and nothing written.
 	for _, d := range deniedActors {
 		got, err := svc.Create(ctx, d.actor, fx.wsA, todoports.TodoInput{Title: "Denied"}).Get()
 		if !errors.Is(err, d.want) || got != (domain.Todo{}) {
@@ -154,9 +151,6 @@ func TestV5_TenantTodoServiceAuthorizationErrorsAndInjectedDeps(t *testing.T) {
 		if _, err := svc.Delete(ctx, d.actor, fx.wsA, created.ID).Get(); !errors.Is(err, d.want) {
 			t.Fatalf("Delete as %q = %v, want %v", d.actor, err, d.want)
 		}
-	}
-	if calls := ids.calls.Load(); calls != 1 {
-		t.Fatalf("ID generator called %d times, want 1 (denials must stop before building a record)", calls)
 	}
 
 	// A member of another workspace cannot reach wsA's row through wsB.
@@ -203,30 +197,30 @@ func TestV5_TenantTodoServiceAuthorizationErrorsAndInjectedDeps(t *testing.T) {
 	}
 }
 
-func TestV5_TenantReadingListServiceAuthorizationErrorsAndInjectedDeps(t *testing.T) {
+func TestV5_TenantReadingListServiceAuthorizationErrorsAndPersistence(t *testing.T) {
 	fx := newTenantResourceFixture(t)
 	ctx := t.Context()
-	ids := &countingIDs{prefix: "item"}
-	svc := readingservices.NewTenantService(fx.auth, fx.scoped, readingpg.NewRepository(fx.scoped),
-		serviceopt.WithClock(func() time.Time { return fixedClock }),
-		serviceopt.WithIDGenerator(ids.next),
-	)
+	svc := readingservices.NewTenantService(fx.auth, fx.scoped, readingpg.NewRepository(fx.scoped))
 	input := readingports.ItemInput{Title: "Go Blog", URL: "https://go.dev/blog"}
 
+	before := time.Now()
 	created, err := svc.Create(ctx, "u-owner", fx.wsA, input).Get()
+	after := time.Now()
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	if created.ID != "item-1" || !created.CreatedAt.Equal(fixedClock) {
-		t.Fatalf("created = %+v, want ID item-1 at %v", created, fixedClock)
+	if created.ID == "" {
+		t.Fatalf("created = %+v, want non-empty ID", created)
 	}
+	recentTimestamp(t, created.CreatedAt, before, after)
 	stored, err := svc.GetByID(ctx, "u-owner", fx.wsA, created.ID).Get()
 	if err != nil {
 		t.Fatalf("GetByID: %v", err)
 	}
-	if stored.ID != "item-1" || !stored.CreatedAt.Equal(fixedClock) || stored.URL != input.URL {
-		t.Fatalf("stored = %+v, want the injected ID and clock", stored)
+	if stored.ID != created.ID || stored.URL != input.URL {
+		t.Fatalf("stored = %+v, want created ID and URL", stored)
 	}
+	persistedTimestamp(t, stored.CreatedAt, created.CreatedAt)
 
 	for _, d := range deniedActors {
 		got, err := svc.Create(ctx, d.actor, fx.wsA, input).Get()
@@ -242,9 +236,6 @@ func TestV5_TenantReadingListServiceAuthorizationErrorsAndInjectedDeps(t *testin
 		if _, err := svc.Delete(ctx, d.actor, fx.wsA, created.ID).Get(); !errors.Is(err, d.want) {
 			t.Fatalf("Delete as %q = %v, want %v", d.actor, err, d.want)
 		}
-	}
-	if calls := ids.calls.Load(); calls != 1 {
-		t.Fatalf("ID generator called %d times, want 1 (denials must stop before building a record)", calls)
 	}
 
 	if got, err := svc.GetByID(ctx, "u-other", fx.wsB, created.ID).Get(); err == nil || got.ID != "" {

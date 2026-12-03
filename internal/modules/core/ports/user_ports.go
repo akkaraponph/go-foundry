@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"go-foundry/internal/modules/core/domain"
+	"go-foundry/internal/modules/core/domain/events"
 	apperrors "go-foundry/internal/shared/errors"
 
 	"github.com/samber/mo"
@@ -24,6 +25,12 @@ type UserRepository interface {
 // UserCreatedPublisher announces a completed user creation.
 type UserCreatedPublisher interface {
 	PublishUserCreated(context.Context, string) error
+}
+
+// UserCreatedOutboxRepository stores the durable event inside the caller's
+// user-creation transaction.
+type UserCreatedOutboxRepository interface {
+	CreateUserCreatedOutbox(context.Context, events.UserCreatedOutbox) error
 }
 
 // CreateUserInput is the inbound request to create a user.

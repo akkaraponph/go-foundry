@@ -33,6 +33,11 @@ func TestModelsSchema(t *testing.T) {
 			[]string{"id", "name", "email", "created_at"},
 			nil,
 			[]string{"chk_users_id", "chk_users_name", "chk_users_email"}},
+		{&OutboxEvent{}, "outbox_events",
+			[]string{"event_id"},
+			[]string{"event_id", "event_type", "occurred_at", "payload"},
+			nil,
+			[]string{"chk_outbox_events_id", "chk_outbox_events_type", "chk_outbox_events_payload"}},
 		{&Tenant{}, "tenants",
 			[]string{"id"},
 			[]string{"id", "name", "status", "created_at"},
@@ -93,8 +98,12 @@ func TestModelsSchema(t *testing.T) {
 					t.Errorf("column %s is nullable", name)
 				}
 			}
-			if f := s.FieldsByDBName["created_at"]; f.AutoCreateTime != 0 || f.DataType != "timestamptz" {
-				t.Errorf("created_at = (autoCreate %v, type %q), want domain-set timestamptz", f.AutoCreateTime, f.DataType)
+			timestampField := s.FieldsByDBName["created_at"]
+			if timestampField == nil {
+				timestampField = s.FieldsByDBName["occurred_at"]
+			}
+			if timestampField == nil || timestampField.AutoCreateTime != 0 || timestampField.DataType != "timestamptz" {
+				t.Errorf("timestamp field = %+v, want domain-set timestamptz", timestampField)
 			}
 			checks := slices.Sorted(maps.Keys(s.ParseCheckConstraints()))
 			if want := slices.Sorted(slices.Values(tt.checks)); !slices.Equal(checks, want) {

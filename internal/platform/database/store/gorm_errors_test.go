@@ -35,6 +35,8 @@ func TestWrapGORMErrorClassifiesAndPreservesCause(t *testing.T) {
 		{"PostgreSQL not null", postgresError("23502"), apperrors.ErrRepositoryConstraint},
 		{"serialization failure", postgresError("40001"), apperrors.ErrRepositoryRetryTransaction},
 		{"deadlock", postgresError("40P01"), apperrors.ErrRepositoryRetryTransaction},
+		{"lock unavailable", postgresError("55P03"), apperrors.ErrRepositoryUnavailable},
+		{"query canceled by server", postgresError("57014"), apperrors.ErrRepositoryUnavailable},
 		{"bad connection", driver.ErrBadConn, apperrors.ErrRepositoryUnavailable},
 		{"closed connection", sql.ErrConnDone, apperrors.ErrRepositoryUnavailable},
 		{"connection exception", postgresError("08006"), apperrors.ErrRepositoryUnavailable},

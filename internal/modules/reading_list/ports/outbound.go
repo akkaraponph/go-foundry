@@ -3,6 +3,7 @@ package ports
 import (
 	"context"
 
+	coreports "go-foundry/internal/modules/core/ports"
 	"go-foundry/internal/modules/reading_list/domain"
 )
 
@@ -17,7 +18,5 @@ type TenantItemRepository interface {
 	DeleteReadingListItem(ctx context.Context, tenantID TenantID, id string) error
 }
 
-// Authorizer verifies tenant membership and permission before resource access.
-type Authorizer interface {
-	Require(ctx context.Context, actor UserID, tenantID TenantID, permission Permission) (Access, error)
-}
+// Authorizer is the shared workspace authorization contract.
+type Authorizer = coreports.WorkspaceAuthorizer

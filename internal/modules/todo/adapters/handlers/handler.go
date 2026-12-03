@@ -5,8 +5,9 @@ import (
 	"go-foundry/internal/modules/todo/adapters/handlers/dto"
 	"strings"
 
-	"go-foundry/internal/adapters/http/tenanthttp"
-	tenant "go-foundry/internal/modules/tenant/domain"
+	middlewares "go-foundry/internal/adapters/http/middlewares"
+	httputils "go-foundry/internal/adapters/http/utils"
+	coreports "go-foundry/internal/modules/core/ports"
 	"go-foundry/internal/modules/todo/ports"
 	"go-foundry/internal/platform/httpresponse"
 
@@ -39,25 +40,25 @@ func RegisterTenantRoutes(router fiber.Router, h *Handler) {
 }
 
 func (h *Handler) Create(c fiber.Ctx) error {
-	actor, err := tenanthttp.ActorFromCtx(c)
+	actor, err := middlewares.ActorFromCtx(c)
 	if err != nil {
 		return err
 	}
-	wsID, err := tenanthttp.BindPathParam(c, "workspaceID", "invalid workspace id")
+	wsID, err := httputils.BindPathParam(c, "workspaceID", "invalid workspace id")
 	if err != nil {
 		return err
 	}
 	var req dto.TodoRequest
-	if err := tenanthttp.DecodeStrictJSON(c, &req); err != nil {
+	if err := httputils.DecodeStrictJSON(c, &req); err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(c.Context(), tenanthttp.RequestTimeout)
+	ctx, cancel := context.WithTimeout(c.Context(), httputils.RequestTimeout)
 	defer cancel()
-	input, err := h.validateTodoInput(ctx, actor, tenant.TenantID(wsID), req)
+	input, err := h.validateTodoInput(ctx, actor, coreports.TenantID(wsID), req)
 	if err != nil {
 		return err
 	}
-	created, err := h.todos.Create(ctx, actor, tenant.TenantID(wsID), input).Get()
+	created, err := h.todos.Create(ctx, actor, coreports.TenantID(wsID), input).Get()
 	if err != nil {
 		return err
 	}
@@ -65,21 +66,21 @@ func (h *Handler) Create(c fiber.Ctx) error {
 }
 
 func (h *Handler) GetByID(c fiber.Ctx) error {
-	actor, err := tenanthttp.ActorFromCtx(c)
+	actor, err := middlewares.ActorFromCtx(c)
 	if err != nil {
 		return err
 	}
-	wsID, err := tenanthttp.BindPathParam(c, "workspaceID", "invalid workspace id")
+	wsID, err := httputils.BindPathParam(c, "workspaceID", "invalid workspace id")
 	if err != nil {
 		return err
 	}
-	id, err := tenanthttp.BindPathParam(c, "id", "invalid todo id")
+	id, err := httputils.BindPathParam(c, "id", "invalid todo id")
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(c.Context(), tenanthttp.RequestTimeout)
+	ctx, cancel := context.WithTimeout(c.Context(), httputils.RequestTimeout)
 	defer cancel()
-	todo, err := h.todos.GetByID(ctx, actor, tenant.TenantID(wsID), id).Get()
+	todo, err := h.todos.GetByID(ctx, actor, coreports.TenantID(wsID), id).Get()
 	if err != nil {
 		return err
 	}
@@ -87,21 +88,21 @@ func (h *Handler) GetByID(c fiber.Ctx) error {
 }
 
 func (h *Handler) List(c fiber.Ctx) error {
-	actor, err := tenanthttp.ActorFromCtx(c)
+	actor, err := middlewares.ActorFromCtx(c)
 	if err != nil {
 		return err
 	}
-	wsID, err := tenanthttp.BindPathParam(c, "workspaceID", "invalid workspace id")
+	wsID, err := httputils.BindPathParam(c, "workspaceID", "invalid workspace id")
 	if err != nil {
 		return err
 	}
-	page, pageSize, err := tenanthttp.BindPagination(c)
+	page, pageSize, err := httputils.BindPagination(c)
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(c.Context(), tenanthttp.RequestTimeout)
+	ctx, cancel := context.WithTimeout(c.Context(), httputils.RequestTimeout)
 	defer cancel()
-	result, err := h.todos.List(ctx, actor, tenant.TenantID(wsID), page, pageSize).Get()
+	result, err := h.todos.List(ctx, actor, coreports.TenantID(wsID), page, pageSize).Get()
 	if err != nil {
 		return err
 	}
@@ -109,29 +110,29 @@ func (h *Handler) List(c fiber.Ctx) error {
 }
 
 func (h *Handler) Update(c fiber.Ctx) error {
-	actor, err := tenanthttp.ActorFromCtx(c)
+	actor, err := middlewares.ActorFromCtx(c)
 	if err != nil {
 		return err
 	}
-	wsID, err := tenanthttp.BindPathParam(c, "workspaceID", "invalid workspace id")
+	wsID, err := httputils.BindPathParam(c, "workspaceID", "invalid workspace id")
 	if err != nil {
 		return err
 	}
-	id, err := tenanthttp.BindPathParam(c, "id", "invalid todo id")
+	id, err := httputils.BindPathParam(c, "id", "invalid todo id")
 	if err != nil {
 		return err
 	}
 	var req dto.TodoRequest
-	if err := tenanthttp.DecodeStrictJSON(c, &req); err != nil {
+	if err := httputils.DecodeStrictJSON(c, &req); err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(c.Context(), tenanthttp.RequestTimeout)
+	ctx, cancel := context.WithTimeout(c.Context(), httputils.RequestTimeout)
 	defer cancel()
-	input, err := h.validateTodoInput(ctx, actor, tenant.TenantID(wsID), req)
+	input, err := h.validateTodoInput(ctx, actor, coreports.TenantID(wsID), req)
 	if err != nil {
 		return err
 	}
-	updated, err := h.todos.Update(ctx, actor, tenant.TenantID(wsID), id, input).Get()
+	updated, err := h.todos.Update(ctx, actor, coreports.TenantID(wsID), id, input).Get()
 	if err != nil {
 		return err
 	}
@@ -139,21 +140,21 @@ func (h *Handler) Update(c fiber.Ctx) error {
 }
 
 func (h *Handler) Delete(c fiber.Ctx) error {
-	actor, err := tenanthttp.ActorFromCtx(c)
+	actor, err := middlewares.ActorFromCtx(c)
 	if err != nil {
 		return err
 	}
-	wsID, err := tenanthttp.BindPathParam(c, "workspaceID", "invalid workspace id")
+	wsID, err := httputils.BindPathParam(c, "workspaceID", "invalid workspace id")
 	if err != nil {
 		return err
 	}
-	id, err := tenanthttp.BindPathParam(c, "id", "invalid todo id")
+	id, err := httputils.BindPathParam(c, "id", "invalid todo id")
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(c.Context(), tenanthttp.RequestTimeout)
+	ctx, cancel := context.WithTimeout(c.Context(), httputils.RequestTimeout)
 	defer cancel()
-	if _, err := h.todos.Delete(ctx, actor, tenant.TenantID(wsID), id).Get(); err != nil {
+	if _, err := h.todos.Delete(ctx, actor, coreports.TenantID(wsID), id).Get(); err != nil {
 		return err
 	}
 	return httpresponse.NoContent(c)
@@ -161,8 +162,8 @@ func (h *Handler) Delete(c fiber.Ctx) error {
 
 func (h *Handler) validateTodoInput(
 	ctx context.Context,
-	actor tenant.UserID,
-	wsID tenant.TenantID,
+	actor coreports.UserID,
+	wsID coreports.TenantID,
 	req dto.TodoRequest,
 ) (ports.TodoInput, error) {
 	var title string
@@ -171,7 +172,7 @@ func (h *Handler) validateTodoInput(
 	}
 	desc := strings.TrimSpace(req.Description)
 	if req.Title == nil || title == "" || len(title) > maxTitleLength || len(desc) > maxDescriptionLength {
-		if _, authErr := h.auth.Require(ctx, actor, wsID, tenant.PermissionResourcesWrite); authErr != nil {
+		if _, authErr := h.auth.Require(ctx, actor, wsID, coreports.PermissionResourcesWrite); authErr != nil {
 			return ports.TodoInput{}, authErr
 		}
 		return ports.TodoInput{}, fiber.NewError(fiber.StatusUnprocessableEntity, "invalid todo title or description")

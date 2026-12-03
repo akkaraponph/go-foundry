@@ -13,8 +13,10 @@ import (
 	"testing"
 
 	"go-foundry/internal/shared/configs"
+	apperrors "go-foundry/internal/shared/errors"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // These tests cover the HTTP shell that needs no database: security headers,
@@ -59,9 +61,9 @@ func get(t *testing.T, app *fiber.App, path string) (*http.Response, string) {
 }
 
 func TestSecurityHeaders(t *testing.T) {
-	res, _ := get(t, newTestApp(nil), "/healthz")
+	res, _ := get(t, newTestApp(nil), "/health")
 	if res.StatusCode != http.StatusOK {
-		t.Fatalf("GET /healthz = %d", res.StatusCode)
+		t.Fatalf("GET /health = %d", res.StatusCode)
 	}
 	for header, want := range map[string]string{
 		"Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
@@ -80,15 +82,39 @@ func TestSecurityHeaders(t *testing.T) {
 
 func TestHealthEndpointsAreNotRateLimitedAndLegacyRoutesAreAbsent(t *testing.T) {
 	app := newTestApp(nil)
+	if res, _ := get(t, app, "/readyz"); res.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("GET /readyz = %d, want 503 without database", res.StatusCode)
+	}
 	for range requestsPerMinute + 20 {
-		if res, _ := get(t, app, "/healthz"); res.StatusCode != http.StatusOK {
-			t.Fatalf("GET /healthz = %d, want it never throttled", res.StatusCode)
+		if res, _ := get(t, app, "/health"); res.StatusCode != http.StatusOK {
+			t.Fatalf("GET /health = %d, want it never throttled", res.StatusCode)
 		}
 	}
-	for _, path := range []string{"/users", "/journal-entries", "/reading-list-items", "/todos"} {
+	for _, path := range []string{"/healthz", "/users", "/journal-entries", "/reading-list-items", "/todos"} {
 		if res, _ := get(t, app, path); res.StatusCode != http.StatusNotFound {
 			t.Errorf("GET %s = %d, want 404 (unscoped routes were removed)", path, res.StatusCode)
 		}
+	}
+}
+
+func TestDatabaseFailureCategory(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want string
+	}{
+		{name: "canceled", err: context.Canceled, want: "canceled"},
+		{name: "timeout", err: context.DeadlineExceeded, want: "timeout"},
+		{name: "unavailable", err: &pgconn.PgError{Code: "57P01"}, want: "unavailable"},
+		{name: "retryable transaction", err: apperrors.ErrRepositoryRetryTransaction, want: "transaction_retryable"},
+		{name: "other database error", err: errors.New("database failure"), want: "database_error"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := databaseFailureCategory(t.Context(), tt.err); got != tt.want {
+				t.Fatalf("databaseFailureCategory() = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
 

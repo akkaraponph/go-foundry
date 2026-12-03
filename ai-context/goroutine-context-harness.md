@@ -6,7 +6,7 @@ How `context.Context` flows through every layer, and when and how a goroutine
 may be started. Applies to handlers, services, repositories, the event bus,
 bootstrap, and `cmd/api`. For Fiber request-context rules see
 `fiberv3-harness.md`; for transactions see `store-transactor-harness.md`; for injectable
-clock/ID/logger see `service-options-harness.md`.
+clock/ID/logger see `helpers-harness.md`.
 
 ## Current state (verified against source)
 
@@ -29,7 +29,7 @@ clock/ID/logger see `service-options-harness.md`.
 Fiber handler      ctx, cancel := context.WithTimeout(c.Context(), timeout); defer cancel()
   -> service       func (s *Service) Op(ctx context.Context, ...)  // check ctx.Err() first
     -> unit of work  uow.UnitOfWork(ctx, func(txCtx context.Context) error { ... })  // use txCtx inside; BindTenant first for tenant data
-      -> repository  func (r *Repo) Op(ctx context.Context, ...)  // store.Work, serviceopt.RequireTenant
+      -> repository  func (r *Repo) Op(ctx context.Context, ...)  // store.Work, helpers.RequireTenant
     -> publisher   PublishX(ctx, ...)  // after the write or commit succeeds
 ```
 

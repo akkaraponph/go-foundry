@@ -6,7 +6,8 @@ Everything except the probes needs `Authorization: Bearer <JWT>`. The token's su
 
 | Method | Path | Success `data` |
 | --- | --- | --- |
-| GET | `/healthz`, `/readyz` | `{"status":"ok"}`; `503` when PostgreSQL is unreachable |
+| GET | `/health` | Process liveness: `{"status":"ok"}` |
+| GET | `/readyz` | Database readiness: `503` when PostgreSQL is unreachable |
 | POST | `/workspaces` | The new workspace and the caller's role (`201`) |
 | GET | `/workspaces` | The caller's workspaces, with pagination metadata |
 | GET, POST | `/workspaces/{workspaceID}/members` | Members; the added member |
@@ -79,8 +80,8 @@ Application errors are defined with the [shared errors package](../internal/shar
 
 ## Rate limits and security headers
 
-Each client IP may send 300 requests per minute; `/healthz` and `/readyz` are exempt. Over the limit, the API returns `429` with `message` set to `too many requests`. The `Retry-After` and `X-RateLimit-*` headers tell the client when it can retry. Counters are kept in process memory per instance. The client IP is the connection's address, because forwarded headers are not trusted. Behind a reverse proxy, configure Fiber's trusted proxies first, or every client will share one limit.
+Each client IP may send 300 requests per minute; `/health` and `/readyz` are exempt. Over the limit, the API returns `429` with `message` set to `too many requests`. The `Retry-After` and `X-RateLimit-*` headers tell the client when it can retry. Counters are kept in process memory per instance. The client IP is the connection's address, because forwarded headers are not trusted. Behind a reverse proxy, configure Fiber's trusted proxies first, or every client will share one limit.
 
 Every response carries `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, an `X-Request-ID` correlation ID, and Fiber helmet's other default headers.
 
-See the [bootstrap](../internal/adapters/bootstrap/tenant_api.go) for the middleware order, the [tenant HTTP helpers](../internal/adapters/http/tenanthttp/http.go) for authentication and strict JSON decoding, and each module's `adapters/handlers` package ([workspaces](../internal/modules/tenant/adapters/handlers), [todos](../internal/modules/todo/adapters/handlers/handler.go), [journal](../internal/modules/journal/adapters/handlers/handler.go), [reading list](../internal/modules/reading_list/adapters/handlers/tenant_handler.go)).
+See the [bootstrap](../internal/adapters/bootstrap/tenant_api.go) for the middleware order, the [shared HTTP utilities](../internal/adapters/http/utils/http.go) for strict JSON decoding, pagination, and request helpers, the [tenant HTTP middleware](../internal/adapters/http/middlewares/jwt.go) for authentication and tenant authorization, and each module's `adapters/handlers` package ([workspaces](../internal/modules/tenant/adapters/handlers), [todos](../internal/modules/todo/adapters/handlers/handler.go), [journal](../internal/modules/journal/adapters/handlers/handler.go), [reading list](../internal/modules/reading_list/adapters/handlers/tenant_handler.go)).

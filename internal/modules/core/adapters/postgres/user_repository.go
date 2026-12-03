@@ -21,9 +21,12 @@ type UserRepository struct{ uow *store.UnitOfWork }
 func NewUserRepository(uow *store.UnitOfWork) ports.UserRepository { return &UserRepository{uow: uow} }
 
 func (r *UserRepository) CreateUser(ctx context.Context, user domain.User) error {
-	db, _, err := store.Work(ctx, r.uow.DB())
+	db, inTx, err := store.Work(ctx, r.uow.DB())
 	if err != nil {
 		return err
+	}
+	if !inTx {
+		return store.ErrMissingControlTx
 	}
 	row := models.User{ID: user.ID, Name: user.Name, Email: user.Email, CreatedAt: user.CreatedAt}
 	if err = db.Create(&row).Error; err != nil {

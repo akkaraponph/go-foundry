@@ -1,4 +1,4 @@
-package serviceopt
+package helpers
 
 import (
 	"context"
@@ -38,7 +38,7 @@ type tenantScope struct {
 // every repository call:
 //
 //	err := uow.UnitOfWork(ctx, func(txCtx context.Context) error {
-//		scoped, err := serviceopt.BindTenant(txCtx, uow, access)
+//		scoped, err := helpers.BindTenant(txCtx, uow, access)
 //		if err != nil {
 //			return err
 //		}

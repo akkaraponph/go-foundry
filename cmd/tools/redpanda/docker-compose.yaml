@@ -1,5 +1,5 @@
 services:
-  redpanda-0:
+  gofoundary-redpanda-0:
     image: docker.redpanda.com/redpandadata/redpanda:v26.3.1
     command:
       - redpanda
@@ -7,17 +7,17 @@ services:
       - --kafka-addr
       - internal://0.0.0.0:9092,external://0.0.0.0:19092
       - --advertise-kafka-addr
-      - internal://redpanda-0:9092,external://localhost:19092
+      - internal://gofoundary-redpanda-0:9092,external://localhost:19092
       - --pandaproxy-addr
       - internal://0.0.0.0:8082,external://0.0.0.0:18082
       - --advertise-pandaproxy-addr
-      - internal://redpanda-0:8082,external://localhost:18082
+      - internal://gofoundary-redpanda-0:8082,external://localhost:18082
       - --schema-registry-addr
       - internal://0.0.0.0:8081,external://0.0.0.0:18081
       - --rpc-addr
-      - redpanda-0:33145
+      - gofoundary-redpanda-0:33145
       - --advertise-rpc-addr
-      - redpanda-0:33145
+      - gofoundary-redpanda-0:33145
       - --mode
       - dev-container
       - --smp
@@ -37,7 +37,7 @@ services:
       - "127.0.0.1:19092:19092"
       - "127.0.0.1:19644:9644"
 
-  console:
+  gofoundary-redpanda-console:
     image: docker.redpanda.com/redpandadata/console:v3.15.0
     entrypoint: /bin/sh
     command:
@@ -47,16 +47,16 @@ services:
       CONFIG_FILEPATH: /tmp/config.yml
       CONSOLE_CONFIG_FILE: |
         kafka:
-          brokers: ["redpanda-0:9092"]
+          brokers: ["gofoundary-redpanda-0:9092"]
         schemaRegistry:
           enabled: true
-          urls: ["http://redpanda-0:8081"]
+          urls: ["http://gofoundary-redpanda-0:8081"]
         redpanda:
           adminApi:
             enabled: true
-            urls: ["http://redpanda-0:9644"]
+            urls: ["http://gofoundary-redpanda-0:9644"]
     depends_on:
-      redpanda-0:
+      gofoundary-redpanda-0:
         condition: service_healthy
     ports:
       - "127.0.0.1:${REDPANDA_CONSOLE_PORT:-18080}:8080"

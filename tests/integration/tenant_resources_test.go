@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -14,11 +13,10 @@ import (
 	journalports "go-foundry/internal/modules/journal/ports"
 	journalservices "go-foundry/internal/modules/journal/services"
 	tenant "go-foundry/internal/modules/tenant/domain"
-	todopg "go-foundry/internal/modules/todo/adapters/postgres"
+	todopg "go-foundry/internal/modules/todo/adapters/repositories"
 	todoports "go-foundry/internal/modules/todo/ports"
 	todoservices "go-foundry/internal/modules/todo/services"
 	apperrors "go-foundry/internal/shared/errors"
-	"go-foundry/internal/shared/serviceopt"
 
 	"go-foundry/internal/modules/journal/domain"
 )
@@ -26,28 +24,24 @@ import (
 func TestJournalServiceLifecycleAuthorizationAndIsolation(t *testing.T) {
 	fx := newTenantResourceFixture(t)
 	ctx := t.Context()
-	var seq atomic.Int64
-	svc := journalservices.NewTenantService(fx.auth, fx.scoped, journalpg.NewRepository(fx.scoped),
-		serviceopt.WithClock(func() time.Time { return fixedClock }),
-		serviceopt.WithIDGenerator(func() string { return fmt.Sprintf("entry-%d", seq.Add(1)) }),
-	)
+	svc := journalservices.NewTenantService(fx.auth, fx.scoped, journalpg.NewRepository(fx.scoped))
 
-	// Validation runs after the ID is generated, so a rejected create still
-	// consumes one ID but stores nothing.
+	// A rejected create stores nothing.
 	_, err := svc.Create(ctx, "u-owner", fx.wsA, journalports.EntryInput{Title: "Monday"}).Get()
 	requireKind(t, "create without body", err, apperrors.KindInvalid)
-	if n := seq.Load(); n != 1 {
-		t.Fatalf("ID generator called %d times after a rejected create, want 1", n)
-	}
 
+	before := time.Now()
 	created, err := svc.Create(ctx, "u-owner", fx.wsA, journalports.EntryInput{Title: " Monday ", Body: " Wrote a draft. "}).Get()
-	if err != nil || created.ID != "entry-2" || created.Body != "Wrote a draft." || !created.CreatedAt.Equal(fixedClock) {
+	after := time.Now()
+	if err != nil || created.ID == "" || created.Body != "Wrote a draft." {
 		t.Fatalf("Create = (%+v, %v)", created, err)
 	}
+	recentTimestamp(t, created.CreatedAt, before, after)
 	updated, err := svc.Update(ctx, "u-owner", fx.wsA, created.ID, journalports.EntryInput{Title: "Monday", Body: "Finished."}).Get()
-	if err != nil || updated.Body != "Finished." || !updated.CreatedAt.Equal(created.CreatedAt) {
+	if err != nil || updated.Body != "Finished." {
 		t.Fatalf("Update = (%+v, %v)", updated, err)
 	}
+	persistedTimestamp(t, updated.CreatedAt, created.CreatedAt)
 	got, err := svc.GetByID(ctx, "u-owner", fx.wsA, created.ID).Get()
 	if err != nil || got != updated {
 		t.Fatalf("GetByID = (%+v, %v), want %+v", got, err, updated)
@@ -57,7 +51,7 @@ func TestJournalServiceLifecycleAuthorizationAndIsolation(t *testing.T) {
 		t.Fatalf("List = (%+v, %v)", page, err)
 	}
 
-	// Denied actors: matching error, zero value, nothing written or generated.
+	// Denied actors: matching error, zero value, and nothing written.
 	for _, d := range deniedActors {
 		if got, err := svc.Create(ctx, d.actor, fx.wsA, journalports.EntryInput{Title: "x", Body: "y"}).Get(); !errors.Is(err, d.want) || got != (domain.Entry{}) {
 			t.Fatalf("Create as %q = (%+v, %v), want zero and %v", d.actor, got, err, d.want)
@@ -65,9 +59,6 @@ func TestJournalServiceLifecycleAuthorizationAndIsolation(t *testing.T) {
 		if _, err := svc.Delete(ctx, d.actor, fx.wsA, created.ID).Get(); !errors.Is(err, d.want) {
 			t.Fatalf("Delete as %q = %v, want %v", d.actor, err, d.want)
 		}
-	}
-	if seq.Load() != 2 {
-		t.Fatalf("ID generator called %d times, want 2 (denials must stop before building a record)", seq.Load())
 	}
 
 	// Another workspace cannot see, change or delete the row, and its list is empty.

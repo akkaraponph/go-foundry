@@ -8,7 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"go-foundry/internal/adapters/http/tenanthttp"
+	middlewares "go-foundry/internal/adapters/http/middlewares"
+	httputils "go-foundry/internal/adapters/http/utils"
 	"go-foundry/internal/modules/tenant/adapters/handlers"
 	domain "go-foundry/internal/modules/tenant/domain"
 	"go-foundry/internal/modules/tenant/ports"
@@ -92,8 +93,8 @@ func TestHandler_StatusMappingAndCorrelationHeader(t *testing.T) {
 			return httpresponse.Error(c, status, msg)
 		},
 	})
-	app.Use(tenanthttp.CorrelationMiddleware())
-	app.Use("/workspaces", tenanthttp.BearerAuthMiddleware(verifier, svc, nil))
+	app.Use(httputils.CorrelationMiddleware())
+	app.Use("/workspaces", middlewares.ProvisionedJWTGuard(verifier, svc, nil))
 	handlers.RegisterRoutes(app, handlers.NewHandler(svc))
 
 	tests := []struct {

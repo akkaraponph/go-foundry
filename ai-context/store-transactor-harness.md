@@ -44,7 +44,7 @@ A repository holds only the unit of work and resolves its handle with
 `inTx == false`. It rejects a context whose transaction ended
 (`ErrTransactionClosed`) and a handle belonging to another pool
 (`ErrWrongDatabase`). Writes and tenant-scoped operations must check `inTx` and
-fail closed (`ErrMissingControlTx`, `serviceopt.ErrMissingTenantScope`).
+fail closed (`ErrMissingControlTx`, `helpers.ErrMissingTenantScope`).
 
 Keep callbacks short. Do not start goroutines, do external I/O, publish events,
 or call a repository with the parent `ctx` inside the callback.
@@ -58,7 +58,7 @@ tenant as its first step:
 access, err := s.auth.Require(ctx, actor, tenantID, tenant.PermissionResourcesWrite)
 ...
 err = s.uow.UnitOfWork(ctx, func(txCtx context.Context) error {
-	txCtx, err := serviceopt.BindTenant(txCtx, s.uow, access)
+	txCtx, err := helpers.BindTenant(txCtx, s.uow, access)
 	if err != nil {
 		return err
 	}
@@ -66,11 +66,11 @@ err = s.uow.UnitOfWork(ctx, func(txCtx context.Context) error {
 })
 ```
 
-`serviceopt.BindTenant` sets transaction-local `app.tenant_id` with
+`helpers.BindTenant` sets transaction-local `app.tenant_id` with
 `set_config(..., true)` inside the service's transaction; it never opens one.
 It fails closed for blank access, no transaction, a closed or foreign
 transaction, and a transaction already bound to another tenant. Tenant
-repositories call `serviceopt.RequireTenant(ctx, r.uow.DB(), tenantID)` after
+repositories call `helpers.RequireTenant(ctx, r.uow.DB(), tenantID)` after
 `Work` reported `inTx`, and keep a `tenant_id` predicate in every query, so
 isolation holds through both the application and PostgreSQL RLS.
 

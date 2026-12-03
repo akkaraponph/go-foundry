@@ -7,7 +7,7 @@ The project organizes application logic into Hexagonal Architecture (Ports and A
 | Entry point | What it wires |
 | --- | --- |
 | [`internal/adapters/bootstrap.BuildAPI`](../internal/adapters/bootstrap/tenant_api.go) | Validates `cfg.RuntimeMode` and calls `NewTenantAPI`. The only mode is `tenant`; `legacy` and unknown values are startup errors. |
-| [`internal/adapters/bootstrap.NewTenantAPI`](../internal/adapters/bootstrap/tenant_api.go) | Validates the JWT settings (`pkg/jwt`), builds the shared `runtime`, and wires Fiber v3 (`1 MiB` body limit, `10s` read/write timeouts, `30s` idle timeout), panic recovery, `helmet` headers, `tenanthttp` correlation ID and bearer JWT middleware, `/healthz` + `/readyz`, a `300/min` per-IP limiter, and the `/workspaces`, todo, journal, and reading list routes. Closes the runtime (event bus, then pool) in `OnPostShutdown`. |
+| [`internal/adapters/bootstrap.NewTenantAPI`](../internal/adapters/bootstrap/tenant_api.go) | Validates the JWT settings (`pkg/jwt`), builds the shared `runtime`, and wires Fiber v3 (`1 MiB` body limit, `10s` read/write timeouts, `30s` idle timeout), panic recovery, `helmet` headers, shared HTTP correlation middleware and tenant bearer JWT middleware, `/health` + `/readyz`, a `300/min` per-IP limiter, and the `/workspaces`, todo, journal, and reading list routes. Closes the runtime (event bus, then pool) in `OnPostShutdown`. |
 | [`internal/adapters/bootstrap.NewApp`](../internal/adapters/bootstrap/app.go) | The same `runtime` for in-process Go callers: `Workspaces`, `Users`, `Todo`, `Journal`, and `ReadingList` services. Returns a startup error instead of falling back to another store; `Close()` releases the pool. |
 | [`internal/adapters/bootstrap.newRuntime`](../internal/adapters/bootstrap/runtime.go) | Opens the one connection pool, runs `database.VerifyTenantSchemaReady` (tables, finalized `tenant_id` columns, active-owner index, RLS policies, and a runtime role that is not superuser or `BYPASSRLS`), builds the event bus, and constructs every service and repository on one shared `store.UnitOfWork`. It never migrates. |
 
@@ -70,9 +70,9 @@ flowchart LR
 | [`internal/modules/journal`](../internal/modules/journal) | Workspace-scoped journal entries: `domain`, `ports`, `TenantService`, PostgreSQL repository (`adapters/postgres`), and Fiber handlers (`adapters/handlers`). |
 | [`internal/modules/reading_list`](../internal/modules/reading_list) | Workspace-scoped reading list: `domain`, `ports`, `TenantService`, PostgreSQL repository (`adapters/postgres`), and Fiber handlers (`adapters/handlers`). |
 | [`internal/modules/tenant`](../internal/modules/tenant) | Workspace multi-tenancy control plane: `Workspace` and `Membership` domain rules (`owner`, `admin`, `member` roles and permissions), `ports` (`inbound.go`, `outbound.go`, `types.go`), application service, PostgreSQL repository (`adapters/repository`), and Fiber HTTP handlers (`adapters/handlers`). |
-| [`internal/adapters`](../internal/adapters) | `bootstrap` (`BuildAPI`, `NewTenantAPI`, `NewApp`, and the shared `runtime`), `http/tenanthttp` (correlation ID, bearer JWT middleware, strict JSON and pagination helpers), and the `events` publisher/observer. |
+| [`internal/adapters`](../internal/adapters) | `bootstrap` (`BuildAPI`, `NewTenantAPI`, `NewApp`, and the shared `runtime`), `http/utils` (correlation IDs, strict JSON, and pagination helpers), `http/middlewares` (JWT guard), and the `events` publisher/observer. |
 | [`internal/platform`](../internal/platform) | Shared infrastructure: `database` (GORM pool, `store.UnitOfWork` / `store.Work`, models, `auto` + Goose migrations), `eventbus`, `httpresponse`, and `logging` (`zap` + optional Loki push sink). |
-| [`internal/shared`](../internal/shared) | `configs` (Viper YAML + `.env`), typed `errors`, context `helpers` (correlation ID), `pagination`, and `serviceopt` (injectable clock, ID generator, logger, and `BindTenant` / `RequireTenant` tenant scoping). |
+| [`internal/shared`](../internal/shared) | `configs` (Viper YAML + `.env`), typed `errors`, `helpers` (correlation IDs, service defaults/options, and tenant transaction scoping), and `pagination`. |
 | [`pkg`](../pkg) | Standalone reusable packages with no internal dependencies: [`argon2id`](../pkg/argon2id/README.md) password hashing and [`jwt`](../pkg/jwt/README.md) HS256 token signing/verification. |
 
 ## Go service contracts
@@ -101,11 +101,11 @@ A service owns the transaction boundary and repositories join it:
 
 ```text
 Service     s.uow.UnitOfWork(ctx, func(txCtx) error {                 // s.uow is *store.UnitOfWork
-              txCtx, err := serviceopt.BindTenant(txCtx, s.uow, access) //   tenant-scoped use cases only
+              txCtx, err := helpers.BindTenant(txCtx, s.uow, access) //   tenant-scoped use cases only
               s.repo.Get(txCtx, ...); s.repo.Update(txCtx, ...)         //   always txCtx
             })
 Repository  conn, inTx, err := store.Work(txCtx, r.uow.DB())          // joins the open transaction
-            serviceopt.RequireTenant(txCtx, r.uow.DB(), tenantID)      //   tenant-scoped repositories
+            helpers.RequireTenant(txCtx, r.uow.DB(), tenantID)      //   tenant-scoped repositories
 ```
 
 - Services hold the concrete `*store.UnitOfWork`, never call GORM or `store.Work`, and assign results only on success, so a rolled-back transaction returns no value. Because the transactor wraps a live `*gorm.DB`, services are verified against real PostgreSQL in `tests/integration`.
@@ -116,7 +116,7 @@ Repository  conn, inTx, err := store.Work(txCtx, r.uow.DB())          // joins t
 
 ### Tenant scoping and Row-Level Security
 
-After `Authorizer.Require` returns a verified `tenant.Access`, the service opens its transaction and calls [`serviceopt.BindTenant`](../internal/shared/serviceopt/tenant_scope.go), which sets the transaction-local `app.tenant_id` with `SELECT set_config('app.tenant_id', ?, true)` **inside that same transaction** and returns a context carrying the scope. It fails closed for a canceled context, blank access, no transaction, a closed or foreign transaction, and a transaction already bound to another tenant. Repositories still filter every query by `tenant_id` (defense in depth) alongside PostgreSQL `ENABLE` / `FORCE ROW LEVEL SECURITY` policies, and `RequireTenant` rejects a repository call whose tenant differs from the bound one. Because the setting is transaction-local, a pooled connection never carries a tenant into its next use.
+After `Authorizer.Require` returns a verified `tenant.Access`, the service opens its transaction and calls [`helpers.BindTenant`](../internal/shared/helpers/tenant_scope.go), which sets the transaction-local `app.tenant_id` with `SELECT set_config('app.tenant_id', ?, true)` **inside that same transaction** and returns a context carrying the scope. It fails closed for a canceled context, blank access, no transaction, a closed or foreign transaction, and a transaction already bound to another tenant. Repositories still filter every query by `tenant_id` (defense in depth) alongside PostgreSQL `ENABLE` / `FORCE ROW LEVEL SECURITY` policies, and `RequireTenant` rejects a repository call whose tenant differs from the bound one. Because the setting is transaction-local, a pooled connection never carries a tenant into its next use.
 
 ### Schema, migrations, and startup readiness
 

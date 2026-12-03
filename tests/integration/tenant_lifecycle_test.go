@@ -18,7 +18,7 @@ import (
 	"go-foundry/internal/platform/database"
 	"go-foundry/internal/platform/database/store"
 	apperrors "go-foundry/internal/shared/errors"
-	"go-foundry/internal/shared/serviceopt"
+	"go-foundry/internal/shared/helpers"
 )
 
 func seedGlobalUsers(t *testing.T, env testDBEnv, userIDs ...string) {
@@ -229,18 +229,18 @@ func TestV3_PostgreSQLTenantScopingRLSAndSingleConnectionReuse(t *testing.T) {
 
 	// 1. Repository calls without WithinTenant or with mismatched tenantID are rejected
 	// rather than falling back to the root connection.
-	if _, err := rlRepo.GetReadingListItemByID(ctx, accessA.TenantID, itemA.ID); !errors.Is(err, serviceopt.ErrMissingTenantScope) {
+	if _, err := rlRepo.GetReadingListItemByID(ctx, accessA.TenantID, itemA.ID); !errors.Is(err, helpers.ErrMissingTenantScope) {
 		t.Fatalf("unscoped repo GetByID = %v, want ErrMissingTenantScope", err)
 	}
 	if err := inTenant(ctx, scopedTx, accessA, func(txCtx context.Context) error {
 		_, mErr := rlRepo.GetReadingListItemByID(txCtx, accessB.TenantID, itemB.ID)
 		return mErr
-	}); !errors.Is(err, serviceopt.ErrMismatchedTenantScope) {
+	}); !errors.Is(err, helpers.ErrMismatchedTenantScope) {
 		t.Fatalf("mismatched repo GetByID = %v, want ErrMismatchedTenantScope", err)
 	}
 	if err := inTenant(ctx, scopedTx, tenant.Access{TenantID: " ", ActorID: "u-a"}, func(context.Context) error {
 		return nil
-	}); !errors.Is(err, serviceopt.ErrInvalidTenantScope) {
+	}); !errors.Is(err, helpers.ErrInvalidTenantScope) {
 		t.Fatalf("blank access WithinTenant = %v, want ErrInvalidTenantScope", err)
 	}
 

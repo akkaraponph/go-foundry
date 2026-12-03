@@ -16,7 +16,7 @@ import (
 	"go-foundry/internal/platform/database"
 	"go-foundry/internal/platform/database/migrations"
 	"go-foundry/internal/platform/database/store"
-	"go-foundry/internal/shared/serviceopt"
+	"go-foundry/internal/shared/helpers"
 
 	"gorm.io/gorm"
 )
@@ -25,6 +25,7 @@ type testDBEnv struct {
 	DBName      string
 	MigratorDSN string
 	RuntimeDSN  string
+	AdminDB     *gorm.DB
 	MigratorDB  *gorm.DB
 	RuntimeDB   *gorm.DB
 }
@@ -130,6 +131,7 @@ func newIsolatedDB(t *testing.T, runMigrations bool) testDBEnv {
 		for _, revokeStmt := range []string{
 			fmt.Sprintf(`REVOKE ALL ON TABLE goose_db_version FROM %s`, runtimeRole),
 			fmt.Sprintf(`REVOKE ALL ON TABLE tenant_backfill_mappings FROM %s`, runtimeRole),
+			fmt.Sprintf(`REVOKE SELECT, UPDATE, DELETE ON TABLE outbox_events FROM %s, PUBLIC`, runtimeRole),
 		} {
 			if err := migDB.WithContext(ctx).Exec(revokeStmt).Error; err != nil {
 				t.Fatalf("revoke operational table %q: %v", revokeStmt, err)
@@ -151,6 +153,7 @@ func newIsolatedDB(t *testing.T, runMigrations bool) testDBEnv {
 		DBName:      dbName,
 		MigratorDSN: migDSN,
 		RuntimeDSN:  runDSN,
+		AdminDB:     adminDB,
 		MigratorDB:  migDB,
 		RuntimeDB:   runDB,
 	}
@@ -168,6 +171,7 @@ func grantRuntimePermissions(t *testing.T, migDB *gorm.DB, runtimeDSN string) {
 		fmt.Sprintf(`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO %s`, runtimeRole),
 		fmt.Sprintf(`REVOKE ALL ON TABLE goose_db_version FROM %s`, runtimeRole),
 		fmt.Sprintf(`REVOKE ALL ON TABLE tenant_backfill_mappings FROM %s`, runtimeRole),
+		fmt.Sprintf(`REVOKE SELECT, UPDATE, DELETE ON TABLE outbox_events FROM %s, PUBLIC`, runtimeRole),
 	} {
 		if err := migDB.WithContext(ctx).Exec(stmt).Error; err != nil {
 			t.Fatalf("grantRuntimePermissions %q: %v", stmt, err)
@@ -179,7 +183,7 @@ func grantRuntimePermissions(t *testing.T, migDB *gorm.DB, runtimeDSN string) {
 // it opens the unit of work, then binds the authorized tenant inside it.
 func inTenant(ctx context.Context, uow *store.UnitOfWork, access tenant.Access, fn func(context.Context) error) error {
 	return uow.UnitOfWork(ctx, func(txCtx context.Context) error {
-		scoped, err := serviceopt.BindTenant(txCtx, uow, access)
+		scoped, err := helpers.BindTenant(txCtx, uow, access)
 		if err != nil {
 			return err
 		}

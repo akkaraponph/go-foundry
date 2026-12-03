@@ -5,10 +5,11 @@ import (
 	"context"
 	"strings"
 
-	"go-foundry/internal/adapters/http/tenanthttp"
+	middlewares "go-foundry/internal/adapters/http/middlewares"
+	httputils "go-foundry/internal/adapters/http/utils"
+	coreports "go-foundry/internal/modules/core/ports"
 	"go-foundry/internal/modules/journal/adapters/handlers/dto"
 	"go-foundry/internal/modules/journal/ports"
-	tenant "go-foundry/internal/modules/tenant/domain"
 	"go-foundry/internal/platform/httpresponse"
 
 	"github.com/gofiber/fiber/v3"
@@ -36,10 +37,10 @@ func (h *Handler) Create(c fiber.Ctx) error {
 		return err
 	}
 	var req dto.EntryRequest
-	if err := tenanthttp.DecodeStrictJSON(c, &req); err != nil {
+	if err := httputils.DecodeStrictJSON(c, &req); err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(c.Context(), tenanthttp.RequestTimeout)
+	ctx, cancel := context.WithTimeout(c.Context(), httputils.RequestTimeout)
 	defer cancel()
 	input, err := h.validateEntryInput(ctx, actor, wsID, req)
 	if err != nil {
@@ -57,11 +58,11 @@ func (h *Handler) GetByID(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	id, err := tenanthttp.BindPathParam(c, "id", "invalid journal entry id")
+	id, err := httputils.BindPathParam(c, "id", "invalid journal entry id")
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(c.Context(), tenanthttp.RequestTimeout)
+	ctx, cancel := context.WithTimeout(c.Context(), httputils.RequestTimeout)
 	defer cancel()
 	entry, err := h.entries.GetByID(ctx, actor, wsID, id).Get()
 	if err != nil {
@@ -75,11 +76,11 @@ func (h *Handler) List(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	page, pageSize, err := tenanthttp.BindPagination(c)
+	page, pageSize, err := httputils.BindPagination(c)
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(c.Context(), tenanthttp.RequestTimeout)
+	ctx, cancel := context.WithTimeout(c.Context(), httputils.RequestTimeout)
 	defer cancel()
 	result, err := h.entries.List(ctx, actor, wsID, page, pageSize).Get()
 	if err != nil {
@@ -93,15 +94,15 @@ func (h *Handler) Update(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	id, err := tenanthttp.BindPathParam(c, "id", "invalid journal entry id")
+	id, err := httputils.BindPathParam(c, "id", "invalid journal entry id")
 	if err != nil {
 		return err
 	}
 	var req dto.EntryRequest
-	if err := tenanthttp.DecodeStrictJSON(c, &req); err != nil {
+	if err := httputils.DecodeStrictJSON(c, &req); err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(c.Context(), tenanthttp.RequestTimeout)
+	ctx, cancel := context.WithTimeout(c.Context(), httputils.RequestTimeout)
 	defer cancel()
 	input, err := h.validateEntryInput(ctx, actor, wsID, req)
 	if err != nil {
@@ -119,11 +120,11 @@ func (h *Handler) Delete(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	id, err := tenanthttp.BindPathParam(c, "id", "invalid journal entry id")
+	id, err := httputils.BindPathParam(c, "id", "invalid journal entry id")
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(c.Context(), tenanthttp.RequestTimeout)
+	ctx, cancel := context.WithTimeout(c.Context(), httputils.RequestTimeout)
 	defer cancel()
 	if _, err := h.entries.Delete(ctx, actor, wsID, id).Get(); err != nil {
 		return err
@@ -131,16 +132,16 @@ func (h *Handler) Delete(c fiber.Ctx) error {
 	return httpresponse.NoContent(c)
 }
 
-func actorAndWorkspace(c fiber.Ctx) (tenant.UserID, tenant.TenantID, error) {
-	actor, err := tenanthttp.ActorFromCtx(c)
+func actorAndWorkspace(c fiber.Ctx) (coreports.UserID, coreports.TenantID, error) {
+	actor, err := middlewares.ActorFromCtx(c)
 	if err != nil {
 		return "", "", err
 	}
-	wsID, err := tenanthttp.BindPathParam(c, "workspaceID", "invalid workspace id")
+	wsID, err := httputils.BindPathParam(c, "workspaceID", "invalid workspace id")
 	if err != nil {
 		return "", "", err
 	}
-	return actor, tenant.TenantID(wsID), nil
+	return actor, coreports.TenantID(wsID), nil
 }
 
 // validateEntryInput validates a decoded body. It authorizes before reporting a
@@ -148,8 +149,8 @@ func actorAndWorkspace(c fiber.Ctx) (tenant.UserID, tenant.TenantID, error) {
 // the payload rules. The returned strings are copies that outlive the handler.
 func (h *Handler) validateEntryInput(
 	ctx context.Context,
-	actor tenant.UserID,
-	wsID tenant.TenantID,
+	actor coreports.UserID,
+	wsID coreports.TenantID,
 	req dto.EntryRequest,
 ) (ports.EntryInput, error) {
 	var title, body string
@@ -160,7 +161,7 @@ func (h *Handler) validateEntryInput(
 		body = strings.TrimSpace(*req.Body)
 	}
 	if req.Title == nil || req.Body == nil || title == "" || len(title) > maxTitleLength || body == "" || len(body) > maxBodyLength {
-		if _, authErr := h.auth.Require(ctx, actor, wsID, tenant.PermissionResourcesWrite); authErr != nil {
+		if _, authErr := h.auth.Require(ctx, actor, wsID, coreports.PermissionResourcesWrite); authErr != nil {
 			return ports.EntryInput{}, authErr
 		}
 		return ports.EntryInput{}, fiber.NewError(fiber.StatusUnprocessableEntity, "invalid journal entry title or body")

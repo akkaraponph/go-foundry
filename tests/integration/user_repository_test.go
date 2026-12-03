@@ -21,11 +21,17 @@ func TestPostgresUserRepository(t *testing.T) {
 	uow := store.NewUnitOfWork(env.RuntimeDB)
 	repo := userpg.NewUserRepository(uow)
 	first := domain.User{ID: "u1", Name: "One", Email: "one@example.test", CreatedAt: time.Now().UTC().Truncate(time.Microsecond)}
-	if err := repo.CreateUser(ctx, first); err != nil {
+	if err := repo.CreateUser(ctx, first); !errors.Is(err, store.ErrMissingControlTx) {
+		t.Fatalf("create outside transaction = %v, want missing transaction", err)
+	}
+	if _, err := repo.GetUserByID(ctx, first.ID); !errors.Is(err, ports.ErrUserNotFound) {
+		t.Fatalf("user after rejected create = %v", err)
+	}
+	if err := uow.UnitOfWork(ctx, func(txCtx context.Context) error { return repo.CreateUser(txCtx, first) }); err != nil {
 		t.Fatal(err)
 	}
 	duplicate := domain.User{ID: "u2", Name: "Two", Email: "ONE@example.test", CreatedAt: first.CreatedAt}
-	if err := repo.CreateUser(ctx, duplicate); !errors.Is(err, ports.ErrEmailTaken) {
+	if err := uow.UnitOfWork(ctx, func(txCtx context.Context) error { return repo.CreateUser(txCtx, duplicate) }); !errors.Is(err, ports.ErrEmailTaken) {
 		t.Fatalf("duplicate email: %v", err)
 	}
 	got, err := repo.GetUserByID(ctx, first.ID)

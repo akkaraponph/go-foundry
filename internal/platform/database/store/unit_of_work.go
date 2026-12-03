@@ -67,8 +67,10 @@ func (t *UnitOfWork) UnitOfWork(ctx context.Context, fn func(context.Context) er
 		return ErrNestedTransaction
 	}
 
-	return t.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	var callbackErr error
+	err := t.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := ctx.Err(); err != nil {
+			callbackErr = err
 			return err
 		}
 		state := &controlTxState{root: t.db, tx: tx, active: true}
@@ -79,10 +81,19 @@ func (t *UnitOfWork) UnitOfWork(ctx context.Context, fn func(context.Context) er
 		}()
 		txCtx := context.WithValue(ctx, controlTxKey{}, state)
 		if err := fn(txCtx); err != nil {
+			callbackErr = err
 			return err
 		}
-		return ctx.Err()
+		if err := ctx.Err(); err != nil {
+			callbackErr = err
+			return err
+		}
+		return nil
 	})
+	if err != nil && callbackErr == nil {
+		return WrapGORMError(err)
+	}
+	return err
 }
 
 // Work returns the active control transaction handle when ctx is inside

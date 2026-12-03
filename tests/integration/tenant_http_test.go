@@ -79,20 +79,20 @@ func TestV4_TenantStartupFailuresAndRouteSeparation(t *testing.T) {
 		t.Fatal("NewTenantAPI succeeded with table-owner migration credentials")
 	}
 
-	// 5. Valid runtime role starts cleanly, serves /healthz, omits legacy routes, and closes pool on Shutdown.
+	// 5. Valid runtime role starts cleanly, serves /health, omits legacy routes, and closes pool on Shutdown.
 	app, err := bootstrap.BuildAPI(ctx, newTenantConfig(migrated.RuntimeDSN), nil)
 	if err != nil {
 		t.Fatalf("BuildAPI(tenant): %v", err)
 	}
 	t.Cleanup(func() { _ = app.Shutdown() })
 
-	res, err := app.Test(httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	res, err := app.Test(httptest.NewRequest(http.MethodGet, "/health", nil))
 	if err != nil {
 		t.Fatal(err)
 	}
 	res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		t.Fatalf("GET /healthz = %d, want 200", res.StatusCode)
+		t.Fatalf("GET /health = %d, want 200", res.StatusCode)
 	}
 
 	// Legacy global routes must be absent (404) in tenant mode.

@@ -84,12 +84,12 @@ Keep the DTOs in a `dto` package next to the handlers (for example
 `internal/adapters/http/handlers/dto` for users):
 
 - `request.go` / `dto.go` holds request structs. Use pointer fields (and
-  `tenanthttp.StrictBool`) where an omitted value must differ from an empty or
+  `httputils.StrictBool`) where an omitted value must differ from an empty or
   zero one. Validation and error mapping stay in handlers and services.
 - Response structs live beside a `XFromDomain(domain.X) XResponse` mapper, so
   handlers never build JSON shapes inline and domain types never leak into the
   response.
-- `dto` may import `tenanthttp` and the module's `domain`; it must not import
+- `dto` may import `internal/adapters/http/utils` and the module's `domain`; it must not import
   services, ports, GORM, or `fiber`.
 
 Write responses only through `internal/platform/httpresponse`:

@@ -21,7 +21,7 @@ import (
 	tenantpg "go-foundry/internal/modules/tenant/adapters/repository"
 	tenantports "go-foundry/internal/modules/tenant/ports"
 	tenantservices "go-foundry/internal/modules/tenant/services"
-	todopg "go-foundry/internal/modules/todo/adapters/postgres"
+	todopg "go-foundry/internal/modules/todo/adapters/repositories"
 	todoports "go-foundry/internal/modules/todo/ports"
 	todoservices "go-foundry/internal/modules/todo/services"
 	"go-foundry/internal/platform/database"
@@ -85,18 +85,19 @@ func newRuntime(ctx context.Context, dbCfg configs.Database, logger *slog.Logger
 	}
 
 	uow := store.NewUnitOfWork(db)
-	workspaces := tenantservices.NewTenantService(tenantpg.NewRepository(uow), uow, tenantservices.WithLogger(logger))
+	workspaces := tenantservices.NewTenantService(tenantpg.NewRepository(uow), uow, logger)
+	workspaceAuth := coreports.WorkspaceAuthorizer(workspaces)
 	return &runtime{
 		db:         db,
 		sqlDB:      sqlDB,
 		bus:        bus,
 		workspaces: workspaces,
-		users: coreservices.NewUserServiceWithPublisher(
-			userpg.NewUserRepository(uow), uow, eventsadapter.Publisher{Bus: bus}, serviceLogger(logger),
+		users: coreservices.NewUserServiceWithOutboxPublisher(
+			userpg.NewUserRepository(uow), userpg.NewOutboxRepository(uow), uow, eventsadapter.Publisher{Bus: bus}, logger,
 		),
-		todos:   todoservices.NewTenantService(workspaces, uow, todopg.NewRepository(uow), serviceLogger(logger)),
-		journal: journalservices.NewTenantService(workspaces, uow, journalpg.NewRepository(uow), serviceLogger(logger)),
-		reading: readingservices.NewTenantService(workspaces, uow, readingpg.NewRepository(uow), serviceLogger(logger)),
+		todos:   todoservices.NewTenantService(workspaceAuth, uow, todopg.NewRepository(uow)),
+		journal: journalservices.NewTenantService(workspaceAuth, uow, journalpg.NewRepository(uow)),
+		reading: readingservices.NewTenantService(workspaceAuth, uow, readingpg.NewRepository(uow)),
 	}, nil
 }
 

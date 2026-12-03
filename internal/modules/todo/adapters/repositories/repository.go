@@ -6,12 +6,11 @@ import (
 
 	coredomain "go-foundry/internal/modules/core/domain"
 	coreports "go-foundry/internal/modules/core/ports"
-	tenant "go-foundry/internal/modules/tenant/domain"
 	"go-foundry/internal/modules/todo/ports"
 	"go-foundry/internal/platform/database"
 	"go-foundry/internal/platform/database/models"
 	"go-foundry/internal/platform/database/store"
-	"go-foundry/internal/shared/serviceopt"
+	"go-foundry/internal/shared/helpers"
 
 	"gorm.io/gorm"
 )
@@ -32,21 +31,21 @@ func NewRepository(uow *store.UnitOfWork) ports.TenantTodoRepository {
 // work returns the handle of the open transaction bound to tenantID. It fails
 // closed: outside a transaction, or in one bound to another tenant, it never
 // falls back to the unscoped root connection.
-func (r *TodoRepositoryImpl) work(ctx context.Context, tenantID tenant.TenantID) (*gorm.DB, error) {
+func (r *TodoRepositoryImpl) work(ctx context.Context, tenantID coreports.TenantID) (*gorm.DB, error) {
 	tx, inTx, err := store.Work(ctx, r.uow.DB())
 	if err != nil {
 		return nil, err
 	}
 	if !inTx {
-		return nil, serviceopt.ErrMissingTenantScope
+		return nil, helpers.ErrMissingTenantScope
 	}
-	if err := serviceopt.RequireTenant(ctx, r.uow.DB(), tenantID); err != nil {
+	if err := helpers.RequireTenant(ctx, r.uow.DB(), tenantID); err != nil {
 		return nil, err
 	}
 	return tx, nil
 }
 
-func (r *TodoRepositoryImpl) CreateTodo(ctx context.Context, tenantID tenant.TenantID, todo coredomain.Todo) error {
+func (r *TodoRepositoryImpl) CreateTodo(ctx context.Context, tenantID coreports.TenantID, todo coredomain.Todo) error {
 	tx, err := r.work(ctx, tenantID)
 	if err != nil {
 		return err
@@ -66,7 +65,7 @@ func (r *TodoRepositoryImpl) CreateTodo(ctx context.Context, tenantID tenant.Ten
 	return nil
 }
 
-func (r *TodoRepositoryImpl) GetTodoByID(ctx context.Context, tenantID tenant.TenantID, id string) (coredomain.Todo, error) {
+func (r *TodoRepositoryImpl) GetTodoByID(ctx context.Context, tenantID coreports.TenantID, id string) (coredomain.Todo, error) {
 	tx, err := r.work(ctx, tenantID)
 	if err != nil {
 		return coredomain.Todo{}, err
@@ -84,7 +83,7 @@ func (r *TodoRepositoryImpl) GetTodoByID(ctx context.Context, tenantID tenant.Te
 	return toDomainTodo(row), nil
 }
 
-func (r *TodoRepositoryImpl) ListTodos(ctx context.Context, tenantID tenant.TenantID, page, pageSize int) ([]coredomain.Todo, error) {
+func (r *TodoRepositoryImpl) ListTodos(ctx context.Context, tenantID coreports.TenantID, page, pageSize int) ([]coredomain.Todo, error) {
 	tx, err := r.work(ctx, tenantID)
 	if err != nil {
 		return nil, err
@@ -107,7 +106,7 @@ func (r *TodoRepositoryImpl) ListTodos(ctx context.Context, tenantID tenant.Tena
 	return todos, nil
 }
 
-func (r *TodoRepositoryImpl) CountTodos(ctx context.Context, tenantID tenant.TenantID) (int, error) {
+func (r *TodoRepositoryImpl) CountTodos(ctx context.Context, tenantID coreports.TenantID) (int, error) {
 	tx, err := r.work(ctx, tenantID)
 	if err != nil {
 		return 0, err
@@ -121,7 +120,7 @@ func (r *TodoRepositoryImpl) CountTodos(ctx context.Context, tenantID tenant.Ten
 	return int(count), nil
 }
 
-func (r *TodoRepositoryImpl) UpdateTodo(ctx context.Context, tenantID tenant.TenantID, todo coredomain.Todo) error {
+func (r *TodoRepositoryImpl) UpdateTodo(ctx context.Context, tenantID coreports.TenantID, todo coredomain.Todo) error {
 	tx, err := r.work(ctx, tenantID)
 	if err != nil {
 		return err
@@ -142,7 +141,7 @@ func (r *TodoRepositoryImpl) UpdateTodo(ctx context.Context, tenantID tenant.Ten
 	return nil
 }
 
-func (r *TodoRepositoryImpl) DeleteTodo(ctx context.Context, tenantID tenant.TenantID, id string) error {
+func (r *TodoRepositoryImpl) DeleteTodo(ctx context.Context, tenantID coreports.TenantID, id string) error {
 	tx, err := r.work(ctx, tenantID)
 	if err != nil {
 		return err

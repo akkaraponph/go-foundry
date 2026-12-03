@@ -8,6 +8,7 @@ import "go-foundry/internal/platform/database/models"
 func All() []any {
 	return []any{
 		&models.User{},
+		&models.OutboxEvent{},
 		&models.Tenant{},
 		&models.TenantMembership{},
 		&models.Todo{},

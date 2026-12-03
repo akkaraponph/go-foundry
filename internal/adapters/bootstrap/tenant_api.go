@@ -2,11 +2,13 @@ package bootstrap
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
 
-	"go-foundry/internal/adapters/http/tenanthttp"
+	middlewares "go-foundry/internal/adapters/http/middlewares"
+	httputils "go-foundry/internal/adapters/http/utils"
 	journalhandlers "go-foundry/internal/modules/journal/adapters/handlers"
 	readinghandlers "go-foundry/internal/modules/reading_list/adapters/handlers"
 	tenanthandlers "go-foundry/internal/modules/tenant/adapters/handlers"
@@ -14,6 +16,7 @@ import (
 	"go-foundry/internal/platform/database"
 	"go-foundry/internal/platform/httpresponse"
 	"go-foundry/internal/shared/configs"
+	apperrors "go-foundry/internal/shared/errors"
 	"go-foundry/internal/shared/helpers"
 	"go-foundry/pkg/jwt"
 
@@ -68,7 +71,7 @@ func NewTenantAPI(ctx context.Context, cfg configs.Config, logger *slog.Logger) 
 	return app, nil
 }
 
-func newTenantFiberApp(rt *runtime, verifier tenanthttp.TokenVerifier, logger *slog.Logger) *fiber.App {
+func newTenantFiberApp(rt *runtime, verifier middlewares.TokenVerifier, logger *slog.Logger) *fiber.App {
 	db, workspaces := rt.db, rt.workspaces
 	app := fiber.New(fiber.Config{
 		BodyLimit:    1 << 20,
@@ -92,18 +95,30 @@ func newTenantFiberApp(rt *runtime, verifier tenanthttp.TokenVerifier, logger *s
 		XFrameOptions:         "DENY",
 		ReferrerPolicy:        "no-referrer",
 	}))
-	app.Use(tenanthttp.CorrelationMiddleware())
+	app.Use(httputils.CorrelationMiddleware())
 
-	healthHandler := func(c fiber.Ctx) error {
-		if db != nil {
-			if err := database.Ping(c.Context(), db); err != nil {
-				return httpresponse.Error(c, fiber.StatusServiceUnavailable, "database unavailable")
-			}
-		}
+	health := func(c fiber.Ctx) error {
 		return httpresponse.OK(c, fiber.Map{"status": "ok"}, "ok")
 	}
-	app.Get("/healthz", healthHandler)
-	app.Get("/readyz", healthHandler)
+	app.Get("/health", health)
+	app.Get("/readyz", func(c fiber.Ctx) error {
+		if err := database.Ping(c.Context(), db); err != nil {
+			if rt.sqlDB != nil {
+				stats := rt.sqlDB.Stats()
+				logger.WarnContext(c.Context(), "database readiness check failed",
+					"error_category", databaseFailureCategory(c.Context(), err),
+					"error_type", fmt.Sprintf("%T", err),
+					"open_connections", stats.OpenConnections,
+					"in_use_connections", stats.InUse,
+					"idle_connections", stats.Idle,
+					"wait_count", stats.WaitCount,
+					"wait_duration", stats.WaitDuration,
+				)
+			}
+			return httpresponse.Error(c, fiber.StatusServiceUnavailable, "database unavailable")
+		}
+		return httpresponse.OK(c, fiber.Map{"status": "ok"}, "ok")
+	})
 
 	app.Use(limiter.New(limiter.Config{
 		Max:        requestsPerMinute,
@@ -113,11 +128,30 @@ func newTenantFiberApp(rt *runtime, verifier tenanthttp.TokenVerifier, logger *s
 		},
 	}))
 
-	auth := tenanthttp.BearerAuthMiddleware(verifier, workspaces, logger)
+	auth := middlewares.ProvisionedJWTGuard(verifier, workspaces, logger)
 	app.Use("/workspaces", auth)
 	tenanthandlers.RegisterRoutes(app, tenanthandlers.NewHandler(workspaces))
 	todohandlers.RegisterTenantRoutes(app, todohandlers.NewHandler(workspaces, rt.todos))
 	journalhandlers.RegisterTenantRoutes(app, journalhandlers.NewHandler(workspaces, rt.journal))
 	readinghandlers.RegisterTenantRoutes(app, readinghandlers.NewTenantHandler(workspaces, rt.reading))
 	return app
+}
+
+func databaseFailureCategory(ctx context.Context, err error) string {
+	switch {
+	case errors.Is(err, context.Canceled):
+		return "canceled"
+	case errors.Is(err, context.DeadlineExceeded):
+		return "timeout"
+	}
+
+	classified := database.ClassifyError(ctx, err)
+	switch {
+	case errors.Is(classified, apperrors.ErrRepositoryUnavailable):
+		return "unavailable"
+	case errors.Is(classified, apperrors.ErrRepositoryRetryTransaction):
+		return "transaction_retryable"
+	default:
+		return "database_error"
+	}
 }

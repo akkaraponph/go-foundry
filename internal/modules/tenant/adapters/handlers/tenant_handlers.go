@@ -4,7 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"go-foundry/internal/adapters/http/tenanthttp"
+	middlewares "go-foundry/internal/adapters/http/middlewares"
+	httputils "go-foundry/internal/adapters/http/utils"
 	"go-foundry/internal/modules/tenant/adapters/handlers/dto"
 	domain "go-foundry/internal/modules/tenant/domain"
 	"go-foundry/internal/modules/tenant/ports"
@@ -24,18 +25,18 @@ func NewHandler(workspaces ports.WorkspaceService) *HandlerDependencies {
 }
 
 func (h *HandlerDependencies) CreateWorkspace(c fiber.Ctx) error {
-	actor, err := tenanthttp.ActorFromCtx(c)
+	actor, err := middlewares.ActorFromCtx(c)
 	if err != nil {
 		return err
 	}
 	var req dto.CreateWorkspaceRequest
-	if err := tenanthttp.DecodeStrictJSON(c, &req); err != nil {
+	if err := httputils.DecodeStrictJSON(c, &req); err != nil {
 		return err
 	}
 	if req.Name == nil {
 		return domain.ErrInvalidWorkspaceName
 	}
-	ctx, cancel := context.WithTimeout(c.Context(), tenanthttp.RequestTimeout)
+	ctx, cancel := context.WithTimeout(c.Context(), httputils.RequestTimeout)
 	defer cancel()
 	created, err := h.workspaces.CreateWorkspace(ctx, actor, strings.Clone(*req.Name)).Get()
 	if err != nil {
@@ -45,15 +46,15 @@ func (h *HandlerDependencies) CreateWorkspace(c fiber.Ctx) error {
 }
 
 func (h *HandlerDependencies) ListWorkspaces(c fiber.Ctx) error {
-	actor, err := tenanthttp.ActorFromCtx(c)
+	actor, err := middlewares.ActorFromCtx(c)
 	if err != nil {
 		return err
 	}
-	page, pageSize, err := tenanthttp.BindPagination(c)
+	page, pageSize, err := httputils.BindPagination(c)
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(c.Context(), tenanthttp.RequestTimeout)
+	ctx, cancel := context.WithTimeout(c.Context(), httputils.RequestTimeout)
 	defer cancel()
 	result, err := h.workspaces.ListWorkspaces(ctx, actor, page, pageSize).Get()
 	if err != nil {
@@ -63,19 +64,19 @@ func (h *HandlerDependencies) ListWorkspaces(c fiber.Ctx) error {
 }
 
 func (h *HandlerDependencies) ListMembers(c fiber.Ctx) error {
-	actor, err := tenanthttp.ActorFromCtx(c)
+	actor, err := middlewares.ActorFromCtx(c)
 	if err != nil {
 		return err
 	}
-	wsID, err := tenanthttp.BindPathParam(c, "workspaceID", "invalid workspace id")
+	wsID, err := httputils.BindPathParam(c, "workspaceID", "invalid workspace id")
 	if err != nil {
 		return err
 	}
-	page, pageSize, err := tenanthttp.BindPagination(c)
+	page, pageSize, err := httputils.BindPagination(c)
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(c.Context(), tenanthttp.RequestTimeout)
+	ctx, cancel := context.WithTimeout(c.Context(), httputils.RequestTimeout)
 	defer cancel()
 	result, err := h.workspaces.ListMembers(ctx, actor, domain.TenantID(wsID), page, pageSize).Get()
 	if err != nil {
@@ -85,16 +86,16 @@ func (h *HandlerDependencies) ListMembers(c fiber.Ctx) error {
 }
 
 func (h *HandlerDependencies) AddMember(c fiber.Ctx) error {
-	actor, err := tenanthttp.ActorFromCtx(c)
+	actor, err := middlewares.ActorFromCtx(c)
 	if err != nil {
 		return err
 	}
-	wsID, err := tenanthttp.BindPathParam(c, "workspaceID", "invalid workspace id")
+	wsID, err := httputils.BindPathParam(c, "workspaceID", "invalid workspace id")
 	if err != nil {
 		return err
 	}
 	var req dto.AddMemberRequest
-	if err := tenanthttp.DecodeStrictJSON(c, &req); err != nil {
+	if err := httputils.DecodeStrictJSON(c, &req); err != nil {
 		return err
 	}
 	var targetUserID, role string
@@ -104,7 +105,7 @@ func (h *HandlerDependencies) AddMember(c fiber.Ctx) error {
 	if req.Role != nil {
 		role = strings.Clone(*req.Role)
 	}
-	ctx, cancel := context.WithTimeout(c.Context(), tenanthttp.RequestTimeout)
+	ctx, cancel := context.WithTimeout(c.Context(), httputils.RequestTimeout)
 	defer cancel()
 	// Service checks caller workspace/membership authorization first before
 	// reporting invalid domain fields, so non-members always receive concealed 404.
@@ -128,23 +129,23 @@ func (h *HandlerDependencies) AddMember(c fiber.Ctx) error {
 }
 
 func (h *HandlerDependencies) ChangeMemberRole(c fiber.Ctx) error {
-	actor, err := tenanthttp.ActorFromCtx(c)
+	actor, err := middlewares.ActorFromCtx(c)
 	if err != nil {
 		return err
 	}
-	wsID, err := tenanthttp.BindPathParam(c, "workspaceID", "invalid workspace id")
+	wsID, err := httputils.BindPathParam(c, "workspaceID", "invalid workspace id")
 	if err != nil {
 		return err
 	}
-	targetUserID, err := tenanthttp.BindPathParam(c, "userID", "invalid user id")
+	targetUserID, err := httputils.BindPathParam(c, "userID", "invalid user id")
 	if err != nil {
 		return err
 	}
 	var req dto.ChangeRoleRequest
-	if err := tenanthttp.DecodeStrictJSON(c, &req); err != nil {
+	if err := httputils.DecodeStrictJSON(c, &req); err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(c.Context(), tenanthttp.RequestTimeout)
+	ctx, cancel := context.WithTimeout(c.Context(), httputils.RequestTimeout)
 	defer cancel()
 	if req.Role == nil {
 		if _, authErr := h.workspaces.Require(ctx, actor, domain.TenantID(wsID), domain.PermissionMembersChangeRole); authErr != nil {
@@ -166,19 +167,19 @@ func (h *HandlerDependencies) ChangeMemberRole(c fiber.Ctx) error {
 }
 
 func (h *HandlerDependencies) RemoveMember(c fiber.Ctx) error {
-	actor, err := tenanthttp.ActorFromCtx(c)
+	actor, err := middlewares.ActorFromCtx(c)
 	if err != nil {
 		return err
 	}
-	wsID, err := tenanthttp.BindPathParam(c, "workspaceID", "invalid workspace id")
+	wsID, err := httputils.BindPathParam(c, "workspaceID", "invalid workspace id")
 	if err != nil {
 		return err
 	}
-	targetUserID, err := tenanthttp.BindPathParam(c, "userID", "invalid user id")
+	targetUserID, err := httputils.BindPathParam(c, "userID", "invalid user id")
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(c.Context(), tenanthttp.RequestTimeout)
+	ctx, cancel := context.WithTimeout(c.Context(), httputils.RequestTimeout)
 	defer cancel()
 	if _, err := h.workspaces.RemoveMember(ctx, actor, domain.TenantID(wsID), domain.UserID(targetUserID)).Get(); err != nil {
 		return err
@@ -187,19 +188,19 @@ func (h *HandlerDependencies) RemoveMember(c fiber.Ctx) error {
 }
 
 func (h *HandlerDependencies) TransferOwnership(c fiber.Ctx) error {
-	actor, err := tenanthttp.ActorFromCtx(c)
+	actor, err := middlewares.ActorFromCtx(c)
 	if err != nil {
 		return err
 	}
-	wsID, err := tenanthttp.BindPathParam(c, "workspaceID", "invalid workspace id")
+	wsID, err := httputils.BindPathParam(c, "workspaceID", "invalid workspace id")
 	if err != nil {
 		return err
 	}
 	var req dto.TransferOwnershipRequest
-	if err := tenanthttp.DecodeStrictJSON(c, &req); err != nil {
+	if err := httputils.DecodeStrictJSON(c, &req); err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(c.Context(), tenanthttp.RequestTimeout)
+	ctx, cancel := context.WithTimeout(c.Context(), httputils.RequestTimeout)
 	defer cancel()
 	if req.UserID == nil {
 		if _, authErr := h.workspaces.Require(ctx, actor, domain.TenantID(wsID), domain.PermissionOwnershipTransfer); authErr != nil {

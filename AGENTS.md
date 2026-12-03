@@ -29,7 +29,7 @@ files rather than assumptions:
 cmd/api/                          HTTP server entry point
 cmd/tools/                        local Docker Compose stacks (PostgreSQL, Loki/Alloy/Grafana, Redpanda)
 internal/adapters/bootstrap/      dependency construction (BuildAPI, NewTenantAPI, NewApp, shared runtime)
-internal/adapters/http/           tenanthttp/ (correlation ID, bearer JWT, strict JSON, pagination)
+internal/adapters/http/           middlewares/ and utils/ (shared HTTP middleware and request helpers)
 internal/adapters/events/         user.created.v1 publisher and structured-log observer
 internal/modules/core/domain/     User and Todo entities, validation, and domain/events/
 internal/modules/core/ports/      User ports and todo input/error contracts
@@ -43,7 +43,7 @@ internal/platform/database/       GORM pool, ClassifyError, store/ (PostgreSQL U
 internal/platform/eventbus/       synchronous in-process publish/subscribe bus
 internal/platform/httpresponse/   JSON response envelope, MapSlice/PageMapped list helpers, and apperrors-to-HTTP status mapping
 internal/platform/logging/        zap-backed slog logger and optional batched Grafana Loki sink
-internal/shared/                  configs/ (Viper + .env), errors/, helpers/, pagination/, serviceopt/ (WithClock, WithIDGenerator, WithLogger, BindTenant, RequireTenant)
+internal/shared/                  configs/ (Viper + .env), errors/, helpers/ (WithClock, WithIDGenerator, WithLogger, BindTenant, RequireTenant), pagination/
 pkg/                              reusable standalone packages (argon2id/, jwt/)
 docs/                             tracked developer, architecture, and HTTP API documentation
 tests/integration/                PostgreSQL + RLS integration tests (-tags=integration)
@@ -68,13 +68,13 @@ the task before editing:
 | --- | --- |
 | HTTP handlers, routes, middleware, DTOs, Fiber behavior | `ai-context/fiberv3-harness.md` |
 | PostgreSQL, GORM, queries, migrations, DB performance | `ai-context/gorm-harness.md` |
-| `UnitOfWork`, `store.Work`, tenant scoping (`serviceopt.BindTenant`), transactions in services and repositories | `ai-context/store-transactor-harness.md` |
+| `UnitOfWork`, `store.Work`, tenant scoping (`helpers.BindTenant`), transactions in services and repositories | `ai-context/store-transactor-harness.md` |
 | The current `user.created.v1` event, its publisher port and observer | `ai-context/internal-eventbus-harness.md` |
 | The in-process event bus (`internal/platform/eventbus`; harness examples use `pkg/eventbus`) | `ai-context/inmemory-eventbus-harness.md` |
 | Event design in general: delivery guarantees, outbox, broker choice | `ai-context/eda-harness.md` |
 | Durable background jobs with River Queue (OSS only, no River Pro) | `ai-context/riverqueue-harness.md` |
 | Goroutines, concurrency, and `context.Context` flow across layers | `ai-context/goroutine-context-harness.md` |
-| Service constructor options: injectable clock, ID generator, logger (`internal/shared/serviceopt`) | `ai-context/service-options-harness.md` |
+| Shared helpers (`internal/shared/helpers`) | `ai-context/helpers-harness.md` |
 
 - If Fiber is used, use Fiber v3 APIs and verify them against the version
   selected in `go.mod`.
@@ -148,13 +148,13 @@ store, no process-local lock, and no `Tx.Undo`. Details live in
 2. Repositories resolve their connection with `store.Work(ctx, r.uow.DB())` and
    check the returned `inTx`: writes and every tenant-scoped operation require
    a transaction and fail closed (`store.ErrMissingControlTx`,
-   `serviceopt.ErrMissingTenantScope`) instead of using the root connection.
+   `helpers.ErrMissingTenantScope`) instead of using the root connection.
 3. Tenant-scoped use cases (Todo, Journal, Reading List) authorize first with
    `Authorizer.Require`, then open the unit of work and call
-   `serviceopt.BindTenant(txCtx, s.uow, access)` as its first step. It binds
+   `helpers.BindTenant(txCtx, s.uow, access)` as its first step. It binds
    transaction-local `app.tenant_id` via `set_config` inside the service's
    transaction (it never opens a nested one) and returns the context to pass on.
-   Tenant repositories call `serviceopt.RequireTenant(ctx, r.uow.DB(), tenantID)`
+   Tenant repositories call `helpers.RequireTenant(ctx, r.uow.DB(), tenantID)`
    and still filter every query by `tenant_id` (defense in depth with RLS).
 4. `UnitOfWork` rejects nesting, rolls back on error, panic and cancellation,
    and returns commit errors. Do not start goroutines or do external I/O in the

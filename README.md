@@ -32,7 +32,7 @@ server never migrates the schema itself and never falls back to another store.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/healthz`, `/readyz` | Liveness and database readiness (no authentication) |
+| GET | `/health`, `/readyz` | Liveness and database readiness (no authentication) |
 | POST, GET | `/workspaces` | Create a workspace; list the caller's workspaces |
 | GET, POST | `/workspaces/:workspaceID/members` | List members; add a member |
 | PATCH, DELETE | `/workspaces/:workspaceID/members/:userID` | Change a role; remove a member |
@@ -50,8 +50,8 @@ user. Non-members get a concealing `404`. The removed `legacy` runtime mode
 is rejected at startup (`APP_RUNTIME_MODE=legacy`); `tenant` is the only mode
 and the default. Users are global and have no HTTP endpoint: they are
 provisioned out of band, or in Go through `bootstrap.NewApp(...).Users`, which
-publishes a best-effort in-process `user.created.v1` event only after the user
-transaction commits; see
+publishes a best-effort in-process `user.created.v1` event after commit and
+persists the same user-created event in a transactional outbox; see
 [ai-context/internal-eventbus-harness.md](ai-context/internal-eventbus-harness.md).
 
 See [docs/README.md](docs/README.md), [docs/http-api.md](docs/http-api.md), and
@@ -108,7 +108,7 @@ Each use case runs in one PostgreSQL transaction owned by the service; see
 
 - **Database & migrations:** `internal/platform/database` provides a GORM
   PostgreSQL connection pool, the single transaction standard `store.UnitOfWork`
-  (`UnitOfWork`, `Work`), `serviceopt.BindTenant` (sets transaction-local
+  (`UnitOfWork`, `Work`), `helpers.BindTenant` (sets transaction-local
   `app.tenant_id` inside the service's transaction for PostgreSQL Row-Level
   Security), and two-step schema
   migrations (`auto` GORM `AutoMigrate` + Goose SQL in
@@ -119,7 +119,8 @@ Each use case runs in one PostgreSQL transaction owned by the service; see
   data in tenant-scoped PostgreSQL repositories (`adapters/postgres`) under RLS.
 - **Local Docker Compose stacks:** [cmd/tools](cmd/tools/README.md) provides
   localhost-bound Compose stacks for PostgreSQL 18, Grafana Loki + Alloy +
-  Grafana, and Redpanda.
+  Grafana, and Redpanda. The tools guide also covers the PostgreSQL 19
+  integration profile, authenticated API smoke flow, and opt-in pgstream relay.
 
 ## Verification
 

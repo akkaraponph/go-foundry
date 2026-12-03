@@ -5,23 +5,17 @@ import (
 	"time"
 	"unicode/utf8"
 
+	coreports "go-foundry/internal/modules/core/ports"
 	apperrors "go-foundry/internal/shared/errors"
 )
 
-// TenantID identifies a workspace tenant boundary.
-type TenantID string
-
-// UserID identifies a provisioned global user.
-type UserID string
-
-// Permission names an authorized workspace or resource action.
-type Permission string
-
-// Access proves that ActorID was authorized to operate within TenantID.
-type Access struct {
-	TenantID TenantID
-	ActorID  UserID
-}
+// Shared access types remain available here for existing tenant callers.
+type (
+	TenantID   = coreports.TenantID
+	UserID     = coreports.UserID
+	Permission = coreports.Permission
+	Access     = coreports.Access
+)
 
 const (
 	PermissionMembersRead       Permission = "workspace.members.read"
@@ -29,8 +23,8 @@ const (
 	PermissionMembersChangeRole Permission = "workspace.members.change_role"
 	PermissionMembersRemove     Permission = "workspace.members.remove"
 	PermissionOwnershipTransfer Permission = "workspace.ownership.transfer"
-	PermissionResourcesRead     Permission = "workspace.resources.read"
-	PermissionResourcesWrite    Permission = "workspace.resources.write"
+	PermissionResourcesRead                = coreports.PermissionResourcesRead
+	PermissionResourcesWrite               = coreports.PermissionResourcesWrite
 )
 
 // Role is a member's single role within a workspace.

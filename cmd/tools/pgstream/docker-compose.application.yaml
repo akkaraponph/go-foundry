@@ -1,0 +1,35 @@
+# Optional overlay for the ordinary cmd/tools stack. The PostgreSQL service
+# keeps its existing name and named volume; only the server flags change.
+services:
+  gofoundary-postgresql:
+    build:
+      context: ./pgstream
+      dockerfile: Dockerfile.postgres
+    command:
+      - postgres
+      - -c
+      - wal_level=logical
+      - -c
+      - output_plugin_libraries=pgoutput,wal2json
+
+  gofoundary-pgstream-application:
+    image: ghcr.io/xataio/pgstream:1.6.0
+    user: "65532:65532"
+    profiles: [cdc]
+    restart: unless-stopped
+    command: ["run"]
+    environment:
+      PGSTREAM_POSTGRES_LISTENER_URL: ${PGSTREAM_POSTGRES_LISTENER_URL:?set PGSTREAM_POSTGRES_LISTENER_URL in ignored .env}
+      PGSTREAM_POSTGRES_REPLICATION_SLOT_NAME: pgstream_outbox_slot
+      PGSTREAM_POSTGRES_REPLICATION_PLUGIN_ADD_TABLES: public.outbox_events
+      PGSTREAM_FILTER_INCLUDE_TABLES: public.outbox_events
+      PGSTREAM_KAFKA_WRITER_SERVERS: gofoundary-redpanda-0:9092
+      PGSTREAM_KAFKA_TOPIC_NAME: outbox.events
+      PGSTREAM_KAFKA_TOPIC_PARTITIONS: 1
+      PGSTREAM_KAFKA_TOPIC_REPLICATION_FACTOR: 1
+      PGSTREAM_KAFKA_TOPIC_AUTO_CREATE: "true"
+    depends_on:
+      gofoundary-postgresql:
+        condition: service_healthy
+      gofoundary-redpanda-0:
+        condition: service_healthy

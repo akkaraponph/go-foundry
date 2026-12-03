@@ -1,5 +1,5 @@
 services:
-  loki:
+  gofoundary-loki:
     image: grafana/loki:3.7.0
     command: ["-config.file=/etc/loki/loki-config.yaml"]
     volumes:
@@ -8,7 +8,7 @@ services:
     ports:
       - "127.0.0.1:${LOKI_PORT:-3100}:3100"
 
-  alloy:
+  gofoundary-alloy:
     image: grafana/alloy:v1.22.0
     command:
       - run
@@ -22,9 +22,9 @@ services:
     ports:
       - "127.0.0.1:${ALLOY_PORT:-12345}:12345"
     depends_on:
-      - loki
+      - gofoundary-loki
 
-  grafana:
+  gofoundary-grafana:
     image: grafana/grafana:13.2.7
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
@@ -36,7 +36,7 @@ services:
     ports:
       - "127.0.0.1:${GRAFANA_PORT:-3001}:3000"
     depends_on:
-      - loki
+      - gofoundary-loki
 
 volumes:
   alloy-data:

@@ -2,7 +2,10 @@ package database
 
 import (
 	"context"
+	"database/sql"
+	"database/sql/driver"
 	"errors"
+	"strings"
 
 	apperrors "go-foundry/internal/shared/errors"
 
@@ -22,6 +25,12 @@ func ClassifyError(ctx context.Context, err error) error {
 	if ctx != nil && ctx.Err() != nil {
 		return ctx.Err()
 	}
+	if _, ok := apperrors.AsError(err); ok {
+		return err
+	}
+	if errors.Is(err, driver.ErrBadConn) || errors.Is(err, sql.ErrConnDone) {
+		return apperrors.ErrRepositoryUnavailable.Wrap(err)
+	}
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return apperrors.ErrRepositoryNotFound.Wrap(err)
 	}
@@ -36,9 +45,12 @@ func ClassifyError(ctx context.Context, err error) error {
 			return apperrors.ErrRepositoryConstraint.Wrap(err)
 		case "42501":
 			return apperrors.PermissionDenied("repository.rls_denied", "tenant scope rejected the operation").Wrap(err)
-		case "40001", "40P01", "55P03":
+		case "40001", "40P01":
 			return apperrors.ErrRepositoryRetryTransaction.Wrap(err)
-		case "57014":
+		case "55P03", "57014", "53300", "57P01", "57P02", "57P03":
+			return apperrors.ErrRepositoryUnavailable.Wrap(err)
+		}
+		if strings.HasPrefix(pgErr.Code, "08") {
 			return apperrors.ErrRepositoryUnavailable.Wrap(err)
 		}
 	}

@@ -12,6 +12,17 @@ import (
 
 var envKey = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
+// LoadProcessDotEnv loads an optional .env file in the working directory
+// (or the required file named in APP_ENV_FILE) into the process environment
+// without overriding variables that are already set.
+func LoadProcessDotEnv() error {
+	envFile, required := os.LookupEnv("APP_ENV_FILE")
+	if !required || envFile == "" {
+		envFile, required = ".env", false
+	}
+	return loadDotEnv(envFile, required)
+}
+
 // loadDotEnv sets variables from a dotenv file that are not already present
 // in the process environment, so real environment variables always win.
 // A missing file is ignored unless required is true.

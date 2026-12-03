@@ -1,14 +1,14 @@
 # Backend developer guide
 
-This Go modular monolith runs a Fiber v3 HTTP API (`cmd/api`) backed by PostgreSQL. It has one runtime mode: bearer-JWT-authenticated, workspace-scoped endpoints (`/workspaces/...` for membership, todos, journal entries, and reading list items) protected by Row-Level Security, plus the `/healthz` and `/readyz` probes. The earlier in-memory `legacy` mode was removed. The same services are available to Go callers through `bootstrap.NewApp(ctx, cfg, logger)`.
+This Go modular monolith runs a Fiber v3 HTTP API (`cmd/api`) backed by PostgreSQL. It has one runtime mode: bearer-JWT-authenticated, workspace-scoped endpoints (`/workspaces/...` for membership, todos, journal entries, and reading list items) protected by Row-Level Security, plus the `/health` and `/readyz` probes. The earlier in-memory `legacy` mode was removed. The same services are available to Go callers through `bootstrap.NewApp(ctx, cfg, logger)`.
 
 ## Run locally
 
 From the repository root, use Go 1.27.4 or a newer compatible toolchain. Declared dependencies (`fiber/v3`, `samber/mo`, `viper`, `zap`, `gorm`, `goose/v3`, `jwt/v5`, `x/crypto`) live in [go.mod](../go.mod). The server needs PostgreSQL 18 or newer (the integration suite targets 19) and JWT settings; configuration is validated at startup.
 
-1. Start PostgreSQL ([cmd/tools/README.md](../cmd/tools/README.md)) and create two roles: a schema-owning **migrator** and a **runtime** role that is not the owner, not a superuser, and not `BYPASSRLS`, with `SELECT, INSERT, UPDATE, DELETE` on the tables.
-2. Apply the schema as a separate deployment step: call [`migrations.Run`](../internal/platform/database/migrations/README.md) with the migrator connection. The server never migrates the schema itself, and the repository has no migration command yet.
-3. Set `APP_DATABASE_DSN` (runtime role), `APP_JWT_ISSUER`, `APP_JWT_AUDIENCE`, and `APP_JWT_SECRET` (at least 32 bytes) in `.env` or the environment, then run:
+1. Follow [cmd/tools/README.md](../cmd/tools/README.md) to start local PostgreSQL and set local-only DSNs/JWT values in the ignored `.env` file.
+2. Run `go run ./cmd/tools/dbsetup` to create the separate migrator/runtime roles, apply forward migrations, and verify runtime readiness. The server never migrates the schema at startup.
+3. Start the API and use `go run ./cmd/tools/devtoken -name "Local Dev" -email dev@example.test -print-token` when you need a local user and bearer token. The guide contains the workspace/todo `curl` smoke flow.
 
 ```sh
 go run ./cmd/api
@@ -16,10 +16,11 @@ go run ./cmd/api
 
 Startup stops with a descriptive error if the configuration is invalid, PostgreSQL is unreachable, the tenant schema or its RLS policies are missing, or the runtime role could bypass RLS. Users are global rows with no HTTP endpoint; insert them out of band (or call `bootstrap.NewApp(...).Users.CreateUser`) before issuing tokens whose subject is their ID.
 
-In another terminal, check that the server is responding on the default `:3000` address:
+Check that the server is responding on the default `:3000` address:
 
 ```sh
 curl -fsS http://localhost:3000/healthz
+curl -fsS http://localhost:3000/readyz
 ```
 
 The response envelope carries `"data":{"status":"ok"}`. Configuration loads from an optional `config.yaml` in the working directory; `config.example.yaml` shows its format. To use a different port or bind to a specific interface, set `APP_HTTP_ADDR` or `HTTP_ADDR` (`APP_HTTP_ADDR` takes precedence when both are set):
@@ -54,7 +55,8 @@ Press Ctrl+C to stop the server. The [API entry point](../cmd/api/main.go) handl
 
 ## Work with the project
 
-- [HTTP API](http-api.md) covers requests, responses, validation, pagination, rate limits, and examples for `/healthz`, `/workspaces`, and the workspace-scoped todo, journal, and reading list routes.
+- [HTTP API](http-api.md) covers requests, responses, validation, pagination, rate limits, and examples for `/health`, `/workspaces`, and the workspace-scoped todo, journal, and reading list routes.
+- [Database lifecycle and recovery](database-lifecycle.md) documents probe behavior, pool bounds, transaction retry limits, event delivery limits, and deployment facts that still need confirmation.
 - [Architecture and Go services](architecture.md) maps runtime entry points, module boundaries, port contracts, the single PostgreSQL `UnitOfWork` transaction standard, RLS multi-tenancy, and the `user.created.v1` event.
 - [Database migrations](../internal/platform/database/migrations/README.md) explains the two-step GORM `AutoMigrate` + Goose SQL workflow.
 - [Local infrastructure tools](../cmd/tools/README.md) documents the localhost Docker Compose stacks.

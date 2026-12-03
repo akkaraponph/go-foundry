@@ -4,16 +4,16 @@ package dto
 import (
 	"time"
 
-	"go-foundry/internal/adapters/http/tenanthttp"
+	httputils "go-foundry/internal/adapters/http/utils"
 	"go-foundry/internal/modules/reading_list/domain"
 )
 
 // TenantItemRequest is the body of a workspace-scoped item create or update.
 // Pointer and strict fields let the handler reject omitted or mistyped values.
 type TenantItemRequest struct {
-	Title *string               `json:"title"`
-	URL   *string               `json:"url"`
-	Read  tenanthttp.StrictBool `json:"read"`
+	Title *string              `json:"title"`
+	URL   *string              `json:"url"`
+	Read  httputils.StrictBool `json:"read"`
 }
 
 // ItemResponse is a reading list item as returned to clients.

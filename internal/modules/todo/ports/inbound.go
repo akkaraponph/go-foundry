@@ -4,21 +4,19 @@ import (
 	"context"
 
 	coredomain "go-foundry/internal/modules/core/domain"
-	tenant "go-foundry/internal/modules/tenant/domain"
+	coreports "go-foundry/internal/modules/core/ports"
 
 	"github.com/samber/mo"
 )
 
-// Authorizer verifies tenant membership and permission before resource access.
-type Authorizer interface {
-	Require(ctx context.Context, actor tenant.UserID, tenantID tenant.TenantID, permission tenant.Permission) (tenant.Access, error)
-}
+// Authorizer is the shared workspace authorization contract.
+type Authorizer = coreports.WorkspaceAuthorizer
 
 // TenantTodoService exposes workspace-isolated todo use cases.
 type TenantTodoService interface {
-	Create(ctx context.Context, actor tenant.UserID, tenantID tenant.TenantID, input TodoInput) mo.Result[coredomain.Todo]
-	GetByID(ctx context.Context, actor tenant.UserID, tenantID tenant.TenantID, id string) mo.Result[coredomain.Todo]
-	List(ctx context.Context, actor tenant.UserID, tenantID tenant.TenantID, page, pageSize int) mo.Result[TodoPage]
-	Update(ctx context.Context, actor tenant.UserID, tenantID tenant.TenantID, id string, input TodoInput) mo.Result[coredomain.Todo]
-	Delete(ctx context.Context, actor tenant.UserID, tenantID tenant.TenantID, id string) mo.Result[struct{}]
+	Create(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, input TodoInput) mo.Result[coredomain.Todo]
+	GetByID(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, id string) mo.Result[coredomain.Todo]
+	List(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, page, pageSize int) mo.Result[TodoPage]
+	Update(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, id string, input TodoInput) mo.Result[coredomain.Todo]
+	Delete(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, id string) mo.Result[struct{}]
 }

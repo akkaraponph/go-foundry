@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"log/slog"
 
 	domain "go-foundry/internal/modules/tenant/domain"
 	"go-foundry/internal/modules/tenant/ports"
@@ -9,37 +10,29 @@ import (
 	apperrors "go-foundry/internal/shared/errors"
 	"go-foundry/internal/shared/helpers"
 	"go-foundry/internal/shared/pagination"
-	"go-foundry/internal/shared/serviceopt"
 
 	"github.com/samber/mo"
-)
-
-// ServiceOption customizes optional Service dependencies for deterministic tests.
-// It is the shared serviceopt.Option, re-exported so existing callers keep compiling.
-type ServiceOption = serviceopt.Option
-
-// Re-exports of the shared options (clock, workspace ID generator, audit logger).
-var (
-	WithClock       = serviceopt.WithClock
-	WithIDGenerator = serviceopt.WithIDGenerator
-	WithLogger      = serviceopt.WithLogger
 )
 
 var _ ports.WorkspaceService = (*Service)(nil)
 
 // Service implements workspace authorization, discovery, and membership lifecycle rules.
 type Service struct {
-	repo ports.TenantRepository
-	uow  *store.UnitOfWork
-	deps serviceopt.Deps
+	repo   ports.TenantRepository
+	uow    *store.UnitOfWork
+	logger *slog.Logger
 }
 
-// NewService constructs a tenant application service.
-func NewTenantService(repo ports.TenantRepository, uow *store.UnitOfWork, opts ...ServiceOption) ports.WorkspaceService {
+// NewTenantService constructs a tenant application service.
+func NewTenantService(repo ports.TenantRepository, uow *store.UnitOfWork, logger ...*slog.Logger) ports.WorkspaceService {
+	log := helpers.WithLogger()
+	if len(logger) > 0 && logger[0] != nil {
+		log = logger[0]
+	}
 	s := &Service{
-		repo: repo,
-		uow:  uow,
-		deps: serviceopt.Apply(opts...),
+		repo:   repo,
+		uow:    uow,
+		logger: log,
 	}
 	return s
 }
@@ -145,8 +138,8 @@ func (s *Service) CreateWorkspace(ctx context.Context, actor ports.UserID, name 
 	if err := s.EnsureProvisionedUser(ctx, parsedActor); err != nil {
 		return mo.Err[domain.WorkspaceMembership](err)
 	}
-	now := s.deps.Now().UTC()
-	ws, err := domain.NewWorkspace(ports.TenantID(s.deps.NewID()), name, now)
+	now := helpers.WithClock().UTC()
+	ws, err := domain.NewWorkspace(ports.TenantID(helpers.WithIDGenerator()), name, now)
 	if err != nil {
 		return mo.Err[domain.WorkspaceMembership](err)
 	}
@@ -285,7 +278,7 @@ func (s *Service) AddMember(ctx context.Context, actor ports.UserID, tenantID po
 		if found && existing.Status == domain.StatusActive {
 			return domain.ErrMemberAlreadyExists
 		}
-		createdAt := s.deps.Now().UTC()
+		createdAt := helpers.WithClock().UTC()
 		if found {
 			createdAt = existing.CreatedAt
 		}
@@ -465,10 +458,7 @@ func (s *Service) TransferOwnership(ctx context.Context, actor ports.UserID, ten
 }
 
 func (s *Service) logDenial(ctx context.Context, actor ports.UserID, tenantID ports.TenantID, action, outcome string) {
-	if s.deps.Logger == nil {
-		return
-	}
-	s.deps.Logger.WarnContext(ctx, "tenant access denied",
+	s.logger.WarnContext(ctx, "tenant access denied",
 		"correlation_id", helpers.CorrelationID(ctx),
 		"actor_id", string(actor),
 		"tenant_id", string(tenantID),

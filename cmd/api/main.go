@@ -5,10 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
+
+	"github.com/gofiber/fiber/v3"
 
 	"go-foundry/internal/adapters/bootstrap"
 	"go-foundry/internal/platform/logging"
@@ -49,20 +52,41 @@ func run() int {
 		slog.Error("API bootstrap failed", "error", err)
 		return 1
 	}
-	stop := make(chan os.Signal, 1)
-	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
-	defer signal.Stop(stop)
-	go func() {
-		<-stop
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if err := app.ShutdownWithContext(ctx); err != nil {
-			slog.Error("HTTP shutdown failed", "error", err)
+	app.Hooks().OnListen(func(data fiber.ListenData) error {
+		appLogger.Info("HTTP server listening", "address", net.JoinHostPort(data.Host, data.Port))
+		return nil
+	})
+	app.Hooks().OnPostShutdown(func(err error) error {
+		if err != nil {
+			appLogger.Error("HTTP shutdown failed", "error", err)
+		} else {
+			appLogger.Info("HTTP server shut down")
 		}
-	}()
-	if err := app.Listen(cfg.HTTP.Addr); err != nil && !errors.Is(err, context.Canceled) {
+		return nil
+	})
+
+	stop, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer cancel()
+	if err := listenAPI(app, cfg.HTTP.Addr, stop); err != nil && !errors.Is(err, context.Canceled) {
 		slog.Error("HTTP server stopped", "error", err)
 		return 1
 	}
 	return 0
+}
+
+func listenAPI(app *fiber.App, addr string, stop context.Context) error {
+	listenErr := app.Listen(addr, fiber.ListenConfig{
+		DisableStartupMessage: true,
+		GracefulContext:       stop,
+		ShutdownTimeout:       10 * time.Second,
+	})
+	if listenErr == nil || errors.Is(listenErr, context.Canceled) {
+		return listenErr
+	}
+
+	// Fiber does not run shutdown hooks when binding the listener fails. Shut
+	// down explicitly so the API runtime releases its event bus and DB pool.
+	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(stop), 10*time.Second)
+	defer cancel()
+	return errors.Join(listenErr, app.ShutdownWithContext(shutdownCtx))
 }

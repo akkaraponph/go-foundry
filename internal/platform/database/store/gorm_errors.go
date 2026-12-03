@@ -53,7 +53,7 @@ func WrapGORMError(err error) error {
 			return apperrors.ErrRepositoryConstraint.Wrap(err)
 		case "40001", "40P01": // serialization_failure, deadlock_detected
 			return apperrors.ErrRepositoryRetryTransaction.Wrap(err)
-		case "53300", "57P01", "57P02", "57P03": // connection limit, shutdown, startup
+		case "55P03", "57014", "53300", "57P01", "57P02", "57P03": // lock/query unavailable, connection limit or shutdown
 			return apperrors.ErrRepositoryUnavailable.Wrap(err)
 		}
 		if strings.HasPrefix(state, "08") { // connection exception

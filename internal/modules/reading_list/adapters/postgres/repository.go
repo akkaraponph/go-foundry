@@ -4,13 +4,13 @@ import (
 	"context"
 	"errors"
 
+	coreports "go-foundry/internal/modules/core/ports"
 	"go-foundry/internal/modules/reading_list/domain"
 	"go-foundry/internal/modules/reading_list/ports"
-	tenant "go-foundry/internal/modules/tenant/domain"
 	"go-foundry/internal/platform/database"
 	"go-foundry/internal/platform/database/models"
 	"go-foundry/internal/platform/database/store"
-	"go-foundry/internal/shared/serviceopt"
+	"go-foundry/internal/shared/helpers"
 
 	"gorm.io/gorm"
 )
@@ -32,21 +32,21 @@ func NewRepository(uow *store.UnitOfWork) ports.TenantItemRepository {
 // work returns the handle of the open transaction bound to tenantID. It fails
 // closed: outside a transaction, or in one bound to another tenant, it never
 // falls back to the unscoped root connection.
-func (r *Repository) work(ctx context.Context, tenantID tenant.TenantID) (*gorm.DB, error) {
+func (r *Repository) work(ctx context.Context, tenantID coreports.TenantID) (*gorm.DB, error) {
 	tx, inTx, err := store.Work(ctx, r.uow.DB())
 	if err != nil {
 		return nil, err
 	}
 	if !inTx {
-		return nil, serviceopt.ErrMissingTenantScope
+		return nil, helpers.ErrMissingTenantScope
 	}
-	if err := serviceopt.RequireTenant(ctx, r.uow.DB(), tenantID); err != nil {
+	if err := helpers.RequireTenant(ctx, r.uow.DB(), tenantID); err != nil {
 		return nil, err
 	}
 	return tx, nil
 }
 
-func (r *Repository) CreateReadingListItem(ctx context.Context, tenantID tenant.TenantID, item domain.Item) error {
+func (r *Repository) CreateReadingListItem(ctx context.Context, tenantID coreports.TenantID, item domain.Item) error {
 	tx, err := r.work(ctx, tenantID)
 	if err != nil {
 		return err
@@ -66,7 +66,7 @@ func (r *Repository) CreateReadingListItem(ctx context.Context, tenantID tenant.
 	return nil
 }
 
-func (r *Repository) GetReadingListItemByID(ctx context.Context, tenantID tenant.TenantID, id string) (domain.Item, error) {
+func (r *Repository) GetReadingListItemByID(ctx context.Context, tenantID coreports.TenantID, id string) (domain.Item, error) {
 	tx, err := r.work(ctx, tenantID)
 	if err != nil {
 		return domain.Item{}, err
@@ -84,7 +84,7 @@ func (r *Repository) GetReadingListItemByID(ctx context.Context, tenantID tenant
 	return toDomainItem(row), nil
 }
 
-func (r *Repository) ListReadingListItems(ctx context.Context, tenantID tenant.TenantID, page, pageSize int) ([]domain.Item, error) {
+func (r *Repository) ListReadingListItems(ctx context.Context, tenantID coreports.TenantID, page, pageSize int) ([]domain.Item, error) {
 	tx, err := r.work(ctx, tenantID)
 	if err != nil {
 		return nil, err
@@ -107,7 +107,7 @@ func (r *Repository) ListReadingListItems(ctx context.Context, tenantID tenant.T
 	return items, nil
 }
 
-func (r *Repository) CountReadingListItems(ctx context.Context, tenantID tenant.TenantID) (int, error) {
+func (r *Repository) CountReadingListItems(ctx context.Context, tenantID coreports.TenantID) (int, error) {
 	tx, err := r.work(ctx, tenantID)
 	if err != nil {
 		return 0, err
@@ -121,7 +121,7 @@ func (r *Repository) CountReadingListItems(ctx context.Context, tenantID tenant.
 	return int(count), nil
 }
 
-func (r *Repository) UpdateReadingListItem(ctx context.Context, tenantID tenant.TenantID, item domain.Item) error {
+func (r *Repository) UpdateReadingListItem(ctx context.Context, tenantID coreports.TenantID, item domain.Item) error {
 	tx, err := r.work(ctx, tenantID)
 	if err != nil {
 		return err
@@ -142,7 +142,7 @@ func (r *Repository) UpdateReadingListItem(ctx context.Context, tenantID tenant.
 	return nil
 }
 
-func (r *Repository) DeleteReadingListItem(ctx context.Context, tenantID tenant.TenantID, id string) error {
+func (r *Repository) DeleteReadingListItem(ctx context.Context, tenantID coreports.TenantID, id string) error {
 	tx, err := r.work(ctx, tenantID)
 	if err != nil {
 		return err

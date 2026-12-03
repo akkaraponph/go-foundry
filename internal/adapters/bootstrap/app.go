@@ -10,11 +10,7 @@ import (
 	tenantports "go-foundry/internal/modules/tenant/ports"
 	todoports "go-foundry/internal/modules/todo/ports"
 	"go-foundry/internal/shared/configs"
-	"go-foundry/internal/shared/serviceopt"
 )
-
-// serviceLogger passes the application logger to a service's functional options.
-func serviceLogger(logger *slog.Logger) serviceopt.Option { return serviceopt.WithLogger(logger) }
 
 // App exposes the PostgreSQL-backed application services for in-process
 // callers. Resource services are workspace scoped: every call names the acting

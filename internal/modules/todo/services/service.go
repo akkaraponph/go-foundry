@@ -7,12 +7,11 @@ import (
 
 	coredomain "go-foundry/internal/modules/core/domain"
 	coreports "go-foundry/internal/modules/core/ports"
-	tenant "go-foundry/internal/modules/tenant/domain"
 	"go-foundry/internal/modules/todo/ports"
 	"go-foundry/internal/platform/database/store"
 	apperrors "go-foundry/internal/shared/errors"
+	"go-foundry/internal/shared/helpers"
 	"go-foundry/internal/shared/pagination"
-	"go-foundry/internal/shared/serviceopt"
 
 	"github.com/samber/mo"
 )
@@ -29,35 +28,33 @@ var _ ports.TenantTodoService = (*TenantService)(nil)
 type TenantService struct {
 	auth ports.Authorizer
 	uow  *store.UnitOfWork
-	deps serviceopt.Deps
 	repo ports.TenantTodoRepository
 }
 
 // NewTenantService constructs a tenant-scoped todo service.
-func NewTenantService(auth ports.Authorizer, uow *store.UnitOfWork, repo ports.TenantTodoRepository, opts ...serviceopt.Option) ports.TenantTodoService {
+func NewTenantService(auth ports.Authorizer, uow *store.UnitOfWork, repo ports.TenantTodoRepository) ports.TenantTodoService {
 	return &TenantService{
 		auth: auth,
 		uow:  uow,
 		repo: repo,
-		deps: serviceopt.Apply(opts...),
 	}
 }
 
-func (s *TenantService) Create(ctx context.Context, actor tenant.UserID, tenantID tenant.TenantID, input ports.TodoInput) mo.Result[coredomain.Todo] {
+func (s *TenantService) Create(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, input ports.TodoInput) mo.Result[coredomain.Todo] {
 	if err := ctx.Err(); err != nil {
 		return mo.Err[coredomain.Todo](err)
 	}
-	access, err := s.auth.Require(ctx, actor, tenantID, tenant.PermissionResourcesWrite)
+	access, err := s.auth.Require(ctx, actor, tenantID, coreports.PermissionResourcesWrite)
 	if err != nil {
 		return mo.Err[coredomain.Todo](err)
 	}
-	record, err := coredomain.NewTodo(s.deps.NewID(), input.Title, input.Description, input.Completed, s.deps.Now())
+	record, err := coredomain.NewTodo(helpers.WithIDGenerator(), input.Title, input.Description, input.Completed, helpers.WithClock())
 	if err != nil {
 		return mo.Err[coredomain.Todo](mapTodoError(err))
 	}
 	var out coredomain.Todo
 	if err := s.uow.UnitOfWork(ctx, func(txCtx context.Context) error {
-		txCtx, err := serviceopt.BindTenant(txCtx, s.uow, access)
+		txCtx, err := helpers.BindTenant(txCtx, s.uow, access)
 		if err != nil {
 			return err
 		}
@@ -72,11 +69,11 @@ func (s *TenantService) Create(ctx context.Context, actor tenant.UserID, tenantI
 	return mo.Ok(out)
 }
 
-func (s *TenantService) GetByID(ctx context.Context, actor tenant.UserID, tenantID tenant.TenantID, id string) mo.Result[coredomain.Todo] {
+func (s *TenantService) GetByID(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, id string) mo.Result[coredomain.Todo] {
 	if err := ctx.Err(); err != nil {
 		return mo.Err[coredomain.Todo](err)
 	}
-	access, err := s.auth.Require(ctx, actor, tenantID, tenant.PermissionResourcesRead)
+	access, err := s.auth.Require(ctx, actor, tenantID, coreports.PermissionResourcesRead)
 	if err != nil {
 		return mo.Err[coredomain.Todo](err)
 	}
@@ -86,7 +83,7 @@ func (s *TenantService) GetByID(ctx context.Context, actor tenant.UserID, tenant
 	}
 	var out coredomain.Todo
 	if err := s.uow.UnitOfWork(ctx, func(txCtx context.Context) error {
-		txCtx, err := serviceopt.BindTenant(txCtx, s.uow, access)
+		txCtx, err := helpers.BindTenant(txCtx, s.uow, access)
 		if err != nil {
 			return err
 		}
@@ -102,18 +99,18 @@ func (s *TenantService) GetByID(ctx context.Context, actor tenant.UserID, tenant
 	return mo.Ok(out)
 }
 
-func (s *TenantService) List(ctx context.Context, actor tenant.UserID, tenantID tenant.TenantID, page, pageSize int) mo.Result[ports.TodoPage] {
+func (s *TenantService) List(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, page, pageSize int) mo.Result[ports.TodoPage] {
 	if err := ctx.Err(); err != nil {
 		return mo.Err[ports.TodoPage](err)
 	}
-	access, err := s.auth.Require(ctx, actor, tenantID, tenant.PermissionResourcesRead)
+	access, err := s.auth.Require(ctx, actor, tenantID, coreports.PermissionResourcesRead)
 	if err != nil {
 		return mo.Err[ports.TodoPage](err)
 	}
 	page, pageSize = pagination.Normalize(page, pageSize)
 	var out ports.TodoPage
 	if err := s.uow.UnitOfWork(ctx, func(txCtx context.Context) error {
-		txCtx, err := serviceopt.BindTenant(txCtx, s.uow, access)
+		txCtx, err := helpers.BindTenant(txCtx, s.uow, access)
 		if err != nil {
 			return err
 		}
@@ -133,11 +130,11 @@ func (s *TenantService) List(ctx context.Context, actor tenant.UserID, tenantID 
 	return mo.Ok(out)
 }
 
-func (s *TenantService) Update(ctx context.Context, actor tenant.UserID, tenantID tenant.TenantID, id string, input ports.TodoInput) mo.Result[coredomain.Todo] {
+func (s *TenantService) Update(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, id string, input ports.TodoInput) mo.Result[coredomain.Todo] {
 	if err := ctx.Err(); err != nil {
 		return mo.Err[coredomain.Todo](err)
 	}
-	access, err := s.auth.Require(ctx, actor, tenantID, tenant.PermissionResourcesWrite)
+	access, err := s.auth.Require(ctx, actor, tenantID, coreports.PermissionResourcesWrite)
 	if err != nil {
 		return mo.Err[coredomain.Todo](err)
 	}
@@ -147,7 +144,7 @@ func (s *TenantService) Update(ctx context.Context, actor tenant.UserID, tenantI
 	}
 	var out coredomain.Todo
 	if err := s.uow.UnitOfWork(ctx, func(txCtx context.Context) error {
-		txCtx, err := serviceopt.BindTenant(txCtx, s.uow, access)
+		txCtx, err := helpers.BindTenant(txCtx, s.uow, access)
 		if err != nil {
 			return err
 		}
@@ -170,11 +167,11 @@ func (s *TenantService) Update(ctx context.Context, actor tenant.UserID, tenantI
 	return mo.Ok(out)
 }
 
-func (s *TenantService) Delete(ctx context.Context, actor tenant.UserID, tenantID tenant.TenantID, id string) mo.Result[struct{}] {
+func (s *TenantService) Delete(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, id string) mo.Result[struct{}] {
 	if err := ctx.Err(); err != nil {
 		return mo.Err[struct{}](err)
 	}
-	access, err := s.auth.Require(ctx, actor, tenantID, tenant.PermissionResourcesWrite)
+	access, err := s.auth.Require(ctx, actor, tenantID, coreports.PermissionResourcesWrite)
 	if err != nil {
 		return mo.Err[struct{}](err)
 	}
@@ -183,7 +180,7 @@ func (s *TenantService) Delete(ctx context.Context, actor tenant.UserID, tenantI
 		return mo.Err[struct{}](errInvalidID)
 	}
 	if err := s.uow.UnitOfWork(ctx, func(txCtx context.Context) error {
-		txCtx, err := serviceopt.BindTenant(txCtx, s.uow, access)
+		txCtx, err := helpers.BindTenant(txCtx, s.uow, access)
 		if err != nil {
 			return err
 		}

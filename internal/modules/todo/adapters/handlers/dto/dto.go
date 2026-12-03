@@ -4,16 +4,16 @@ package dto
 import (
 	"time"
 
-	"go-foundry/internal/adapters/http/tenanthttp"
+	httputils "go-foundry/internal/adapters/http/utils"
 	coredomain "go-foundry/internal/modules/core/domain"
 )
 
 // TodoRequest is the body of a workspace-scoped todo create or update.
 // Pointer and strict fields let the handler reject omitted or mistyped values.
 type TodoRequest struct {
-	Title       *string               `json:"title"`
-	Description string                `json:"description"`
-	Completed   tenanthttp.StrictBool `json:"completed"`
+	Title       *string              `json:"title"`
+	Description string               `json:"description"`
+	Completed   httputils.StrictBool `json:"completed"`
 }
 
 // TodoResponse is a todo as returned to clients.

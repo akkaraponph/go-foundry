@@ -88,11 +88,7 @@ type Loki struct {
 // are added to the environment without overriding ones already set. Set
 // APP_ENV_FILE to require a different dotenv file.
 func Load() (Config, error) {
-	envFile, required := os.LookupEnv("APP_ENV_FILE")
-	if !required || envFile == "" {
-		envFile, required = ".env", false
-	}
-	if err := loadDotEnv(envFile, required); err != nil {
+	if err := LoadProcessDotEnv(); err != nil {
 		return Config{}, err
 	}
 

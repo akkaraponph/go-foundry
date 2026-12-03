@@ -53,8 +53,9 @@ func Open(ctx context.Context, cfg PoolConfig) (*gorm.DB, error) {
 	}
 
 	db, err := gorm.Open(postgres.Open(cfg.DSN), &gorm.Config{
-		Logger:         logger.Default.LogMode(logger.Silent),
-		TranslateError: false,
+		Logger:               logger.Default.LogMode(logger.Silent),
+		TranslateError:       false,
+		DisableAutomaticPing: true,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)
@@ -114,14 +115,14 @@ func VerifyTenantSchemaReady(ctx context.Context, db *gorm.DB) error {
 		WHERE table_schema = current_schema()
 		  AND table_type = 'BASE TABLE'
 		  AND table_name IN (
-			'users', 'tenants', 'tenant_memberships',
+			'users', 'outbox_events', 'tenants', 'tenant_memberships',
 			'reading_list_items', 'todos', 'journal_entries'
 		  )
 	`).Scan(&tableCount).Error; err != nil {
 		return fmt.Errorf("verify tenant tables: %w", err)
 	}
-	if tableCount != 6 {
-		return fmt.Errorf("verify tenant schema: expected 6 required tables, found %d", tableCount)
+	if tableCount != 7 {
+		return fmt.Errorf("verify tenant schema: expected 7 required tables, found %d", tableCount)
 	}
 
 	var ownerIdxCount int64
