@@ -14,14 +14,39 @@ import (
 	"github.com/spf13/viper"
 )
 
+const (
+	RuntimeModeLegacy = "legacy"
+	RuntimeModeTenant = "tenant"
+)
+
 // Config is a startup snapshot of the application's settings.
 type Config struct {
-	HTTP HTTP `mapstructure:"http"`
-	Log  Log  `mapstructure:"log"`
+	RuntimeMode string   `mapstructure:"runtime_mode"`
+	HTTP        HTTP     `mapstructure:"http"`
+	Log         Log      `mapstructure:"log"`
+	Database    Database `mapstructure:"database"`
+	JWT         JWT      `mapstructure:"jwt"`
 }
 
 type HTTP struct {
 	Addr string `mapstructure:"addr"`
+}
+
+// Database configures the PostgreSQL connection pool required in tenant mode.
+type Database struct {
+	DSN             string        `mapstructure:"dsn"`
+	MaxOpenConns    int           `mapstructure:"max_open_conns"`
+	MaxIdleConns    int           `mapstructure:"max_idle_conns"`
+	ConnMaxLifetime time.Duration `mapstructure:"conn_max_lifetime"`
+	ConnMaxIdleTime time.Duration `mapstructure:"conn_max_idle_time"`
+}
+
+// JWT configures bearer token verification (and test/operator issuance) in tenant mode.
+type JWT struct {
+	Issuer   string        `mapstructure:"issuer"`
+	Audience string        `mapstructure:"audience"`
+	Secret   string        `mapstructure:"secret"`
+	TTL      time.Duration `mapstructure:"ttl"`
 }
 
 // Log configures the zap logger and its optional Loki sink.
@@ -72,6 +97,7 @@ func Load() (Config, error) {
 	}
 
 	v := viper.New()
+	v.SetDefault("runtime_mode", RuntimeModeLegacy)
 	v.SetDefault("http.addr", ":3000")
 	v.SetDefault("log.level", "info")
 	v.SetDefault("log.format", "json")
@@ -87,6 +113,15 @@ func Load() (Config, error) {
 	v.SetDefault("log.loki.flush_interval", time.Second)
 	v.SetDefault("log.loki.timeout", 5*time.Second)
 	v.SetDefault("log.loki.queue_size", 1000)
+	v.SetDefault("database.dsn", "")
+	v.SetDefault("database.max_open_conns", 25)
+	v.SetDefault("database.max_idle_conns", 10)
+	v.SetDefault("database.conn_max_lifetime", 5*time.Minute)
+	v.SetDefault("database.conn_max_idle_time", time.Minute)
+	v.SetDefault("jwt.issuer", "")
+	v.SetDefault("jwt.audience", "")
+	v.SetDefault("jwt.secret", "")
+	v.SetDefault("jwt.ttl", 15*time.Minute)
 	v.SetEnvPrefix("APP")
 	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
 	v.AutomaticEnv()
@@ -120,6 +155,11 @@ func Load() (Config, error) {
 }
 
 func (c Config) validate() error {
+	switch c.RuntimeMode {
+	case RuntimeModeLegacy, RuntimeModeTenant:
+	default:
+		return errors.New("runtime_mode must be legacy or tenant")
+	}
 	if strings.TrimSpace(c.HTTP.Addr) != c.HTTP.Addr {
 		return errors.New("http.addr must not contain surrounding whitespace")
 	}
@@ -131,7 +171,33 @@ func (c Config) validate() error {
 	if err != nil || number < 1 || number > 65535 {
 		return errors.New("http.addr must include a port from 1 to 65535")
 	}
-	return c.Log.validate()
+	if err := c.Log.validate(); err != nil {
+		return err
+	}
+	if c.RuntimeMode == RuntimeModeTenant {
+		if strings.TrimSpace(c.Database.DSN) == "" {
+			return errors.New("CRITICAL CONFIGURATION ERROR: APP_DATABASE_DSN is required when APP_RUNTIME_MODE=tenant")
+		}
+		if c.Database.MaxOpenConns < 1 || c.Database.MaxIdleConns < 0 || c.Database.MaxIdleConns > c.Database.MaxOpenConns {
+			return errors.New("database.max_open_conns must be >= 1 and >= database.max_idle_conns")
+		}
+		if c.Database.ConnMaxLifetime <= 0 || c.Database.ConnMaxIdleTime <= 0 {
+			return errors.New("database.conn_max_lifetime and database.conn_max_idle_time must be positive")
+		}
+		if c.JWT.Issuer == "" || strings.TrimSpace(c.JWT.Issuer) != c.JWT.Issuer {
+			return errors.New("CRITICAL CONFIGURATION ERROR: APP_JWT_ISSUER is required when APP_RUNTIME_MODE=tenant")
+		}
+		if c.JWT.Audience == "" || strings.TrimSpace(c.JWT.Audience) != c.JWT.Audience {
+			return errors.New("CRITICAL CONFIGURATION ERROR: APP_JWT_AUDIENCE is required when APP_RUNTIME_MODE=tenant")
+		}
+		if len(c.JWT.Secret) < 32 {
+			return errors.New("CRITICAL CONFIGURATION ERROR: APP_JWT_SECRET must contain at least 32 bytes when APP_RUNTIME_MODE=tenant")
+		}
+		if c.JWT.TTL < time.Second || c.JWT.TTL > 30*24*time.Hour {
+			return errors.New("jwt.ttl must be between 1s and 720h")
+		}
+	}
+	return nil
 }
 
 var labelName = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*$`)

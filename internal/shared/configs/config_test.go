@@ -114,3 +114,47 @@ func TestLoadLokiConfiguration(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadTenantModeConfiguration(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("APP_CONFIG_FILE", "")
+	t.Setenv("APP_RUNTIME_MODE", "tenant")
+	t.Setenv("APP_DATABASE_DSN", "")
+	t.Setenv("APP_JWT_ISSUER", "")
+	t.Setenv("APP_JWT_AUDIENCE", "")
+	t.Setenv("APP_JWT_SECRET", "")
+
+	// Missing required tenant settings must fail fast.
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "APP_DATABASE_DSN") {
+		t.Fatalf("missing DSN in tenant mode: %v", err)
+	}
+	t.Setenv("APP_DATABASE_DSN", "postgres://user:pass@127.0.0.1:5432/db?sslmode=disable")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "APP_JWT_ISSUER") {
+		t.Fatalf("missing JWT issuer in tenant mode: %v", err)
+	}
+	t.Setenv("APP_JWT_ISSUER", "hexagonal-issuer")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "APP_JWT_AUDIENCE") {
+		t.Fatalf("missing JWT audience in tenant mode: %v", err)
+	}
+	t.Setenv("APP_JWT_AUDIENCE", "hexagonal-api")
+	t.Setenv("APP_JWT_SECRET", "too-short")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "APP_JWT_SECRET") {
+		t.Fatalf("short JWT secret in tenant mode: %v", err)
+	}
+
+	secret := "0123456789abcdef0123456789abcdef"
+	t.Setenv("APP_JWT_SECRET", secret)
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("valid tenant config failed: %v", err)
+	}
+	if cfg.RuntimeMode != RuntimeModeTenant || cfg.JWT.Issuer != "hexagonal-issuer" ||
+		cfg.JWT.Audience != "hexagonal-api" || cfg.JWT.Secret != secret {
+		t.Fatalf("loaded tenant config = %+v", cfg)
+	}
+
+	t.Setenv("APP_RUNTIME_MODE", "unknown")
+	if _, err := Load(); err == nil {
+		t.Fatal("accepted unknown APP_RUNTIME_MODE")
+	}
+}

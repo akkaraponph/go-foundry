@@ -10,7 +10,7 @@ import (
 	"syscall"
 	"time"
 
-	"golang-hexagonal-base/internal/bootstrap"
+	"golang-hexagonal-base/internal/adapters/bootstrap"
 	"golang-hexagonal-base/internal/platform/logging"
 	"golang-hexagonal-base/internal/shared/configs"
 )
@@ -44,7 +44,11 @@ func run() int {
 	appLogger := logger.Slog()
 	slog.SetDefault(appLogger)
 
-	app := bootstrap.NewAPI(appLogger)
+	app, err := bootstrap.BuildAPI(context.Background(), cfg, appLogger)
+	if err != nil {
+		slog.Error("API bootstrap failed", "error", err)
+		return 1
+	}
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
 	defer signal.Stop(stop)
