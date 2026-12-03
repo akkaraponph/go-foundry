@@ -8,6 +8,8 @@ import "golang-hexagonal-base/internal/platform/database/models"
 func All() []any {
 	return []any{
 		&models.User{},
+		&models.Tenant{},
+		&models.TenantMembership{},
 		&models.Todo{},
 		&models.JournalEntry{},
 		&models.ReadingListItem{},

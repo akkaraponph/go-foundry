@@ -24,3 +24,23 @@ func TestAutoMigrateCanceledContext(t *testing.T) {
 		t.Fatalf("AutoMigrate error = %v, want context.Canceled", err)
 	}
 }
+
+func TestOpenAndReadinessGuards(t *testing.T) {
+	if _, err := database.Open(t.Context(), database.PoolConfig{}); err == nil {
+		t.Fatal("Open succeeded with empty DSN")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := database.Open(ctx, database.PoolConfig{DSN: "postgres://localhost/test"}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Open canceled error = %v, want context.Canceled", err)
+	}
+	if err := database.Ping(t.Context(), nil); err == nil {
+		t.Fatal("Ping succeeded with nil DB")
+	}
+	if err := database.VerifyTenantSchemaReady(t.Context(), nil); err == nil {
+		t.Fatal("VerifyTenantSchemaReady succeeded with nil DB")
+	}
+	if err := database.VerifyTenantSchemaReady(ctx, &gorm.DB{}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("VerifyTenantSchemaReady canceled error = %v, want context.Canceled", err)
+	}
+}

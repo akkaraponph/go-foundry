@@ -27,3 +27,26 @@ func TestRunCanceledContext(t *testing.T) {
 		t.Fatalf("Run error = %v, want context.Canceled", err)
 	}
 }
+
+func TestExpandStageAndFinalizeGuards(t *testing.T) {
+	if _, err := Expand(t.Context(), nil); err == nil {
+		t.Fatal("Expand(nil) succeeded")
+	}
+	if err := StageBackfillMappings(t.Context(), nil, nil); err == nil {
+		t.Fatal("StageBackfillMappings(nil) succeeded")
+	}
+	if _, err := Finalize(t.Context(), nil); err == nil {
+		t.Fatal("Finalize(nil) succeeded")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := Expand(ctx, &gorm.DB{}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Expand canceled error = %v, want context.Canceled", err)
+	}
+	if err := StageBackfillMappings(ctx, &gorm.DB{}, nil); !errors.Is(err, context.Canceled) {
+		t.Fatalf("StageBackfillMappings canceled error = %v, want context.Canceled", err)
+	}
+	if _, err := Finalize(ctx, &gorm.DB{}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Finalize canceled error = %v, want context.Canceled", err)
+	}
+}

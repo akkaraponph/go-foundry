@@ -21,22 +21,47 @@ func parse(t *testing.T, model any) *schema.Schema {
 
 func TestModelsSchema(t *testing.T) {
 	tests := []struct {
-		model   any
-		table   string
-		columns []string
-		checks  []string
+		model    any
+		table    string
+		pks      []string
+		columns  []string
+		nullable []string
+		checks   []string
 	}{
 		{&User{}, "users",
+			[]string{"id"},
 			[]string{"id", "name", "email", "created_at"},
+			nil,
 			[]string{"chk_users_id", "chk_users_name", "chk_users_email"}},
+		{&Tenant{}, "tenants",
+			[]string{"id"},
+			[]string{"id", "name", "status", "created_at"},
+			nil,
+			[]string{"chk_tenants_id", "chk_tenants_name", "chk_tenants_status"}},
+		{&TenantMembership{}, "tenant_memberships",
+			[]string{"tenant_id", "user_id"},
+			[]string{"tenant_id", "user_id", "role", "status", "created_at"},
+			nil,
+			[]string{
+				"chk_tenant_memberships_tenant_id",
+				"chk_tenant_memberships_user_id",
+				"chk_tenant_memberships_role",
+				"chk_tenant_memberships_status",
+			}},
 		{&Todo{}, "todos",
-			[]string{"id", "title", "description", "completed", "created_at"},
+			[]string{"id"},
+			[]string{"id", "tenant_id", "title", "description", "completed", "created_at"},
+			[]string{"tenant_id"},
 			[]string{"chk_todos_id", "chk_todos_title"}},
 		{&JournalEntry{}, "journal_entries",
-			[]string{"id", "title", "body", "created_at"},
+			[]string{"id"},
+			[]string{"id", "tenant_id", "title", "body", "created_at"},
+			[]string{"tenant_id"},
 			[]string{"chk_journal_entries_id", "chk_journal_entries_title", "chk_journal_entries_body"}},
 		{&ReadingListItem{}, "reading_list_items",
-			[]string{"id", "title", "url", "read", "created_at"},
+			[]string{"id"},
+			[]string{"id", "tenant_id", "title", "url", "read", "created_at"},
+			[]string{"tenant_id"},
 			[]string{"chk_reading_list_items_id", "chk_reading_list_items_title", "chk_reading_list_items_url"}},
 	}
 	for _, tt := range tests {
@@ -48,12 +73,23 @@ func TestModelsSchema(t *testing.T) {
 			if !slices.Equal(s.DBNames, tt.columns) {
 				t.Fatalf("columns = %v, want %v", s.DBNames, tt.columns)
 			}
-			if pk := s.PrioritizedPrimaryField; pk == nil || pk.DBName != "id" || pk.AutoIncrement {
-				t.Fatalf("primary key = %+v, want non-incrementing id", pk)
+			var pks []string
+			for _, pf := range s.PrimaryFields {
+				if pf.AutoIncrement {
+					t.Fatalf("primary key %s auto-increments", pf.DBName)
+				}
+				pks = append(pks, pf.DBName)
+			}
+			if !slices.Equal(pks, tt.pks) {
+				t.Fatalf("primary keys = %v, want %v", pks, tt.pks)
 			}
 			for _, name := range tt.columns {
 				f := s.FieldsByDBName[name]
-				if !f.NotNull && !f.PrimaryKey {
+				wantNullable := slices.Contains(tt.nullable, name)
+				if wantNullable && (f.NotNull || f.PrimaryKey) {
+					t.Errorf("column %s should be expansion-nullable", name)
+				}
+				if !wantNullable && !f.NotNull && !f.PrimaryKey {
 					t.Errorf("column %s is nullable", name)
 				}
 			}
