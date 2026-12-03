@@ -4,13 +4,11 @@ import (
 	"context"
 	"strings"
 
-	"golang-hexagonal-base/internal/adapters/repositories/store"
-	"golang-hexagonal-base/internal/core/domain"
-	"golang-hexagonal-base/internal/core/ports"
+	"golang-hexagonal-base/internal/modules/core/domain"
+	"golang-hexagonal-base/internal/modules/core/ports"
+	"golang-hexagonal-base/internal/platform/database/store"
 	"golang-hexagonal-base/internal/shared/pagination"
 )
-
-var _ ports.UserRepository = (*UserRepository)(nil)
 
 // UserRepository owns users and their case-insensitive email index.
 type UserRepository struct {
@@ -26,7 +24,7 @@ func NewUserRepositoryIn(shared *store.Store) ports.UserRepository {
 	return &UserRepository{transactor: shared, emails: make(map[string]string), users: make(map[string]domain.User)}
 }
 
-func (r *UserRepository) Create(ctx context.Context, user domain.User) error {
+func (r *UserRepository) CreateUser(ctx context.Context, user domain.User) error {
 	return r.transactor.Write(ctx, func(tx *store.Tx) error {
 		email := strings.ToLower(user.Email)
 		if _, exists := r.emails[email]; exists {
@@ -45,7 +43,7 @@ func (r *UserRepository) Create(ctx context.Context, user domain.User) error {
 	})
 }
 
-func (r *UserRepository) GetByID(ctx context.Context, id string) (domain.User, error) {
+func (r *UserRepository) GetUserByID(ctx context.Context, id string) (domain.User, error) {
 	var user domain.User
 	err := r.transactor.Read(ctx, func() error {
 		var exists bool
@@ -58,7 +56,7 @@ func (r *UserRepository) GetByID(ctx context.Context, id string) (domain.User, e
 	return user, err
 }
 
-func (r *UserRepository) List(ctx context.Context, page, pageSize int) ([]domain.User, error) {
+func (r *UserRepository) ListUsers(ctx context.Context, page, pageSize int) ([]domain.User, error) {
 	var result []domain.User
 	err := r.transactor.Read(ctx, func() error {
 		result = pagination.IndexedPage(&r.keys, r.users, page, pageSize)

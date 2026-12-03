@@ -1,0 +1,149 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+
+	"golang-hexagonal-base/internal/modules/reading_list/domain"
+	"golang-hexagonal-base/internal/modules/reading_list/ports"
+	tenant "golang-hexagonal-base/internal/modules/tenant/domain"
+	"golang-hexagonal-base/internal/platform/database"
+	"golang-hexagonal-base/internal/platform/database/models"
+	"golang-hexagonal-base/internal/platform/database/store"
+	"gorm.io/gorm"
+)
+
+var _ ports.TenantItemRepository = (*Repository)(nil)
+
+// Repository persists tenant-scoped reading list items in PostgreSQL.
+// Every method requires an active WithinTenant transaction matching tenantID.
+type Repository struct {
+	uow *store.TenantUnitOfWork
+}
+
+// NewRepository constructs a PostgreSQL reading list repository bound to uow's database
+// handle, so it always joins the transaction uow.WithinTenant opened.
+func NewRepository(uow *store.TenantUnitOfWork) ports.TenantItemRepository {
+	return &Repository{uow: uow}
+}
+
+func (r *Repository) Create(ctx context.Context, tenantID tenant.TenantID, item domain.Item) error {
+	tx, err := store.ScopedTx(ctx, r.uow.DB(), tenantID)
+	if err != nil {
+		return err
+	}
+	tid := string(tenantID)
+	row := models.ReadingListItem{
+		ID:        item.ID,
+		TenantID:  &tid,
+		Title:     item.Title,
+		URL:       item.URL,
+		Read:      item.Read,
+		CreatedAt: item.CreatedAt.UTC(),
+	}
+	if err := tx.Create(&row).Error; err != nil {
+		return database.ClassifyError(ctx, err)
+	}
+	return nil
+}
+
+func (r *Repository) GetByID(ctx context.Context, tenantID tenant.TenantID, id string) (domain.Item, error) {
+	tx, err := store.ScopedTx(ctx, r.uow.DB(), tenantID)
+	if err != nil {
+		return domain.Item{}, err
+	}
+	var row models.ReadingListItem
+	if err := tx.
+		Select("id", "tenant_id", "title", "url", "read", "created_at").
+		Where("tenant_id = ? AND id = ?", string(tenantID), id).
+		Take(&row).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return domain.Item{}, domain.ErrItemNotFound
+		}
+		return domain.Item{}, database.ClassifyError(ctx, err)
+	}
+	return toDomainItem(row), nil
+}
+
+func (r *Repository) List(ctx context.Context, tenantID tenant.TenantID, page, pageSize int) ([]domain.Item, error) {
+	tx, err := store.ScopedTx(ctx, r.uow.DB(), tenantID)
+	if err != nil {
+		return nil, err
+	}
+	offset := (page - 1) * pageSize
+	var rows []models.ReadingListItem
+	if err := tx.
+		Select("id", "tenant_id", "title", "url", "read", "created_at").
+		Where("tenant_id = ?", string(tenantID)).
+		Order("id ASC").
+		Limit(pageSize).
+		Offset(offset).
+		Find(&rows).Error; err != nil {
+		return nil, database.ClassifyError(ctx, err)
+	}
+	items := make([]domain.Item, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, toDomainItem(row))
+	}
+	return items, nil
+}
+
+func (r *Repository) Count(ctx context.Context, tenantID tenant.TenantID) (int, error) {
+	tx, err := store.ScopedTx(ctx, r.uow.DB(), tenantID)
+	if err != nil {
+		return 0, err
+	}
+	var count int64
+	if err := tx.Model(&models.ReadingListItem{}).
+		Where("tenant_id = ?", string(tenantID)).
+		Count(&count).Error; err != nil {
+		return 0, database.ClassifyError(ctx, err)
+	}
+	return int(count), nil
+}
+
+func (r *Repository) Update(ctx context.Context, tenantID tenant.TenantID, item domain.Item) error {
+	tx, err := store.ScopedTx(ctx, r.uow.DB(), tenantID)
+	if err != nil {
+		return err
+	}
+	res := tx.Model(&models.ReadingListItem{}).
+		Where("tenant_id = ? AND id = ?", string(tenantID), item.ID).
+		Updates(map[string]any{
+			"title": item.Title,
+			"url":   item.URL,
+			"read":  item.Read,
+		})
+	if res.Error != nil {
+		return database.ClassifyError(ctx, res.Error)
+	}
+	if res.RowsAffected == 0 {
+		return domain.ErrItemNotFound
+	}
+	return nil
+}
+
+func (r *Repository) Delete(ctx context.Context, tenantID tenant.TenantID, id string) error {
+	tx, err := store.ScopedTx(ctx, r.uow.DB(), tenantID)
+	if err != nil {
+		return err
+	}
+	res := tx.Where("tenant_id = ? AND id = ?", string(tenantID), id).Delete(&models.ReadingListItem{})
+	if res.Error != nil {
+		return database.ClassifyError(ctx, res.Error)
+	}
+	if res.RowsAffected == 0 {
+		return domain.ErrItemNotFound
+	}
+	return nil
+}
+
+func toDomainItem(row models.ReadingListItem) domain.Item {
+	return domain.Item{
+		ID:        row.ID,
+		Title:     row.Title,
+		URL:       row.URL,
+		Read:      row.Read,
+		CreatedAt: row.CreatedAt.UTC(),
+	}
+}

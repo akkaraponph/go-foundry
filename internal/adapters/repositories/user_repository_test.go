@@ -6,8 +6,8 @@ import (
 	"sync"
 	"testing"
 
-	"golang-hexagonal-base/internal/core/domain"
-	"golang-hexagonal-base/internal/core/ports"
+	"golang-hexagonal-base/internal/modules/core/domain"
+	"golang-hexagonal-base/internal/modules/core/ports"
 )
 
 func TestUserRepositoryConcurrentEmailConflict(t *testing.T) {
@@ -24,7 +24,7 @@ func TestUserRepositoryConcurrentEmailConflict(t *testing.T) {
 	for _, user := range users {
 		group.Go(func() {
 			<-start
-			results <- repo.Create(ctx, user)
+			results <- repo.CreateUser(ctx, user)
 		})
 	}
 	close(start)
@@ -45,7 +45,7 @@ func TestUserRepositoryConcurrentEmailConflict(t *testing.T) {
 	if created != 1 || conflicts != 1 {
 		t.Fatalf("Create returned %d successes and %d conflicts, want one of each", created, conflicts)
 	}
-	got, err := repo.List(ctx, 1, 20)
+	got, err := repo.ListUsers(ctx, 1, 20)
 	if err != nil || len(got) != 1 {
 		t.Fatalf("List = (%v, %v), want exactly one stored user", got, err)
 	}
@@ -54,21 +54,21 @@ func TestUserRepositoryConcurrentEmailConflict(t *testing.T) {
 func TestUserRepositoryFailedCreateLeavesEmailAvailable(t *testing.T) {
 	ctx := t.Context()
 	repo := NewUserRepository()
-	if err := repo.Create(ctx, domain.User{ID: "first", Email: "first@example.com"}); err != nil {
+	if err := repo.CreateUser(ctx, domain.User{ID: "first", Email: "first@example.com"}); err != nil {
 		t.Fatal(err)
 	}
 	user := domain.User{ID: "first", Email: "second@example.com"}
-	if err := repo.Create(ctx, user); !errors.Is(err, ports.ErrEmailTaken) {
+	if err := repo.CreateUser(ctx, user); !errors.Is(err, ports.ErrEmailTaken) {
 		t.Fatalf("Create with duplicate ID = %v, want conflict", err)
 	}
 
 	user.ID = "second"
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
-	if err := repo.Create(cancelled, user); !errors.Is(err, context.Canceled) {
+	if err := repo.CreateUser(cancelled, user); !errors.Is(err, context.Canceled) {
 		t.Fatalf("Create with cancelled context = %v, want context.Canceled", err)
 	}
-	if err := repo.Create(ctx, user); err != nil {
+	if err := repo.CreateUser(ctx, user); err != nil {
 		t.Fatalf("Create after failed attempts = %v", err)
 	}
 }

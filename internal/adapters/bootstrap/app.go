@@ -1,28 +1,26 @@
 package bootstrap
 
 import (
-	journalrepo "golang-hexagonal-base/internal/adapters/repositories/modules/journal"
-	readingrepo "golang-hexagonal-base/internal/adapters/repositories/modules/readinglist"
 	todorepo "golang-hexagonal-base/internal/adapters/repositories/modules/todo"
-	"golang-hexagonal-base/internal/adapters/repositories/store"
-	"golang-hexagonal-base/internal/core/ports"
-	"golang-hexagonal-base/internal/core/services"
+	"golang-hexagonal-base/internal/modules/core/ports"
+	"golang-hexagonal-base/internal/modules/core/services"
+	journalrepo "golang-hexagonal-base/internal/modules/journal/adapters/repositories"
 	journalports "golang-hexagonal-base/internal/modules/journal/ports"
 	journalservices "golang-hexagonal-base/internal/modules/journal/services"
-	readingports "golang-hexagonal-base/internal/modules/readinglist/ports"
-	readingservices "golang-hexagonal-base/internal/modules/readinglist/services"
+	readingrepo "golang-hexagonal-base/internal/modules/reading_list/adapters/repositories"
+	readingports "golang-hexagonal-base/internal/modules/reading_list/ports"
+	readingservices "golang-hexagonal-base/internal/modules/reading_list/services"
+	"golang-hexagonal-base/internal/platform/database/store"
 )
-
-var _ ports.Transactor = (*store.Store)(nil)
 
 // App exposes the application services for delivery adapters.
 type App struct {
 	Todo        ports.TodoService
 	Journal     journalports.EntryService
 	ReadingList readingports.ItemService
-	// Transactor runs Todo, Journal, and Reading List changes in one
+	// UnitOfWork runs Todo, Journal, and Reading List changes in one
 	// transaction. Pass the callback's context to each service call.
-	Transactor ports.Transactor
+	UnitOfWork ports.UnitOfWork
 }
 
 // NewApp wires the features with in-memory repositories that share one store.
@@ -36,6 +34,6 @@ func NewApp() *App {
 		Todo:        services.NewTodoService(todos),
 		Journal:     journalservices.NewService(entries),
 		ReadingList: readingservices.NewService(items),
-		Transactor:  shared,
+		UnitOfWork:  shared,
 	}
 }

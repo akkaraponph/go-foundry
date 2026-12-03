@@ -4,15 +4,13 @@ import (
 	"context"
 	"errors"
 
-	"golang-hexagonal-base/internal/adapters/repositories/store"
-	"golang-hexagonal-base/internal/core/domain"
-	"golang-hexagonal-base/internal/core/ports"
+	"golang-hexagonal-base/internal/modules/core/domain"
+	"golang-hexagonal-base/internal/modules/core/ports"
+	"golang-hexagonal-base/internal/platform/database/store"
 	"golang-hexagonal-base/internal/shared/pagination"
 )
 
 var ErrTodoAlreadyExists = errors.New("todo record already exists")
-
-var _ ports.TodoRepository = (*TodoRepository)(nil)
 
 // TodoRepository owns the in-memory records for the todo feature.
 type TodoRepository struct {
@@ -25,7 +23,7 @@ func NewTodoRepository(shared *store.Store) ports.TodoRepository {
 	return &TodoRepository{transactor: shared, records: make(map[string]domain.Todo)}
 }
 
-func (r *TodoRepository) Create(ctx context.Context, record domain.Todo) error {
+func (r *TodoRepository) CreateTodo(ctx context.Context, record domain.Todo) error {
 	return r.transactor.Write(ctx, func(tx *store.Tx) error {
 		if _, exists := r.records[record.ID]; exists {
 			return ErrTodoAlreadyExists
@@ -38,7 +36,7 @@ func (r *TodoRepository) Create(ctx context.Context, record domain.Todo) error {
 	})
 }
 
-func (r *TodoRepository) GetByID(ctx context.Context, id string) (domain.Todo, error) {
+func (r *TodoRepository) GetTodoByID(ctx context.Context, id string) (domain.Todo, error) {
 	var record domain.Todo
 	err := r.transactor.Read(ctx, func() error {
 		var exists bool
@@ -51,7 +49,7 @@ func (r *TodoRepository) GetByID(ctx context.Context, id string) (domain.Todo, e
 	return record, err
 }
 
-func (r *TodoRepository) List(ctx context.Context, page, pageSize int) ([]domain.Todo, error) {
+func (r *TodoRepository) ListTodos(ctx context.Context, page, pageSize int) ([]domain.Todo, error) {
 	var result []domain.Todo
 	err := r.transactor.Read(ctx, func() error {
 		result = pagination.IndexedPage(&r.keys, r.records, page, pageSize)
@@ -60,7 +58,7 @@ func (r *TodoRepository) List(ctx context.Context, page, pageSize int) ([]domain
 	return result, err
 }
 
-func (r *TodoRepository) Update(ctx context.Context, record domain.Todo) error {
+func (r *TodoRepository) UpdateTodo(ctx context.Context, record domain.Todo) error {
 	return r.transactor.Write(ctx, func(tx *store.Tx) error {
 		previous, exists := r.records[record.ID]
 		if !exists {
@@ -72,7 +70,7 @@ func (r *TodoRepository) Update(ctx context.Context, record domain.Todo) error {
 	})
 }
 
-func (r *TodoRepository) Delete(ctx context.Context, id string) error {
+func (r *TodoRepository) DeleteTodo(ctx context.Context, id string) error {
 	return r.transactor.Write(ctx, func(tx *store.Tx) error {
 		previous, exists := r.records[id]
 		if !exists {

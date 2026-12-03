@@ -3,16 +3,16 @@ package repositories
 import (
 	"context"
 	"errors"
+	journaldomain "golang-hexagonal-base/internal/modules/journal/domain"
+	journalports "golang-hexagonal-base/internal/modules/journal/ports"
 	"testing"
 	"time"
 
-	journalrepo "golang-hexagonal-base/internal/adapters/repositories/modules/journal"
 	todorepo "golang-hexagonal-base/internal/adapters/repositories/modules/todo"
-	"golang-hexagonal-base/internal/adapters/repositories/store"
-	coredomain "golang-hexagonal-base/internal/core/domain"
-	"golang-hexagonal-base/internal/core/ports"
-	journaldomain "golang-hexagonal-base/internal/modules/journal/domain"
-	journalports "golang-hexagonal-base/internal/modules/journal/ports"
+	coredomain "golang-hexagonal-base/internal/modules/core/domain"
+	"golang-hexagonal-base/internal/modules/core/ports"
+	journalrepo "golang-hexagonal-base/internal/modules/journal/adapters/repositories"
+	"golang-hexagonal-base/internal/platform/database/store"
 )
 
 func TestFeatureRepositoriesShareTransaction(t *testing.T) {
@@ -23,10 +23,10 @@ func TestFeatureRepositoriesShareTransaction(t *testing.T) {
 	entry := journaldomain.Entry{ID: "entry-1", Title: "Log", Body: "Body", CreatedAt: time.Now()}
 	failed := errors.New("abort")
 	err := shared.WithinTx(t.Context(), func(ctx context.Context) error {
-		if err := todos.Create(ctx, todo); err != nil {
+		if err := todos.CreateTodo(ctx, todo); err != nil {
 			return err
 		}
-		if err := entries.Create(ctx, entry); err != nil {
+		if err := entries.CreateJournalEntry(ctx, entry); err != nil {
 			return err
 		}
 		return failed
@@ -34,25 +34,25 @@ func TestFeatureRepositoriesShareTransaction(t *testing.T) {
 	if !errors.Is(err, failed) {
 		t.Fatalf("transaction error: %v", err)
 	}
-	if _, err := todos.GetByID(t.Context(), todo.ID); !errors.Is(err, ports.ErrTodoNotFound) {
+	if _, err := todos.GetTodoByID(t.Context(), todo.ID); !errors.Is(err, ports.ErrTodoNotFound) {
 		t.Fatalf("todo survived rollback: %v", err)
 	}
-	if _, err := entries.GetByID(t.Context(), entry.ID); !errors.Is(err, journalports.ErrEntryNotFound) {
+	if _, err := entries.GetJournalEntryByID(t.Context(), entry.ID); !errors.Is(err, journalports.ErrEntryNotFound) {
 		t.Fatalf("entry survived rollback: %v", err)
 	}
 	err = shared.WithinTx(t.Context(), func(ctx context.Context) error {
-		if err := todos.Create(ctx, todo); err != nil {
+		if err := todos.CreateTodo(ctx, todo); err != nil {
 			return err
 		}
-		return entries.Create(ctx, entry)
+		return entries.CreateJournalEntry(ctx, entry)
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := todos.GetByID(t.Context(), todo.ID); err != nil {
+	if _, err := todos.GetTodoByID(t.Context(), todo.ID); err != nil {
 		t.Fatalf("todo missing after commit: %v", err)
 	}
-	if _, err := entries.GetByID(t.Context(), entry.ID); err != nil {
+	if _, err := entries.GetJournalEntryByID(t.Context(), entry.ID); err != nil {
 		t.Fatalf("entry missing after commit: %v", err)
 	}
 }

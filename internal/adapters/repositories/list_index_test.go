@@ -9,8 +9,8 @@ import (
 	"time"
 
 	todorepo "golang-hexagonal-base/internal/adapters/repositories/modules/todo"
-	"golang-hexagonal-base/internal/adapters/repositories/store"
-	coredomain "golang-hexagonal-base/internal/core/domain"
+	coredomain "golang-hexagonal-base/internal/modules/core/domain"
+	"golang-hexagonal-base/internal/platform/database/store"
 )
 
 func TestTodoListIndexFollowsRollbackAndDelete(t *testing.T) {
@@ -18,17 +18,17 @@ func TestTodoListIndexFollowsRollbackAndDelete(t *testing.T) {
 	todos := todorepo.NewTodoRepository(shared)
 	ctx := t.Context()
 	for _, id := range []string{"b", "a"} {
-		if err := todos.Create(ctx, coredomain.Todo{ID: id, Title: id, CreatedAt: time.Now()}); err != nil {
+		if err := todos.CreateTodo(ctx, coredomain.Todo{ID: id, Title: id, CreatedAt: time.Now()}); err != nil {
 			t.Fatal(err)
 		}
 	}
 
 	failed := errors.New("abort")
 	err := shared.WithinTx(ctx, func(txCtx context.Context) error {
-		if err := todos.Create(txCtx, coredomain.Todo{ID: "c", Title: "c", CreatedAt: time.Now()}); err != nil {
+		if err := todos.CreateTodo(txCtx, coredomain.Todo{ID: "c", Title: "c", CreatedAt: time.Now()}); err != nil {
 			return err
 		}
-		if err := todos.Delete(txCtx, "a"); err != nil {
+		if err := todos.DeleteTodo(txCtx, "a"); err != nil {
 			return err
 		}
 		return failed
@@ -38,7 +38,7 @@ func TestTodoListIndexFollowsRollbackAndDelete(t *testing.T) {
 	}
 	assertIDs := func(want ...string) {
 		t.Helper()
-		got, err := todos.List(ctx, 1, 10)
+		got, err := todos.ListTodos(ctx, 1, 10)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -52,7 +52,7 @@ func TestTodoListIndexFollowsRollbackAndDelete(t *testing.T) {
 	}
 	assertIDs("a", "b") // rollback restored the deleted key and dropped the new one
 
-	if err := todos.Delete(ctx, "a"); err != nil {
+	if err := todos.DeleteTodo(ctx, "a"); err != nil {
 		t.Fatal(err)
 	}
 	assertIDs("b")
@@ -66,14 +66,14 @@ func TestUserListConcurrentWithCreate(t *testing.T) {
 			for j := range 50 {
 				id := fmt.Sprintf("u%d-%02d", i, j)
 				user := coredomain.User{ID: id, Email: id + "@example.com"}
-				if err := users.Create(t.Context(), user); err != nil {
+				if err := users.CreateUser(t.Context(), user); err != nil {
 					t.Error(err)
 				}
 			}
 		})
 		wg.Go(func() {
 			for range 50 {
-				page, err := users.List(t.Context(), 1, 20)
+				page, err := users.ListUsers(t.Context(), 1, 20)
 				if err != nil {
 					t.Error(err)
 				}
@@ -86,7 +86,7 @@ func TestUserListConcurrentWithCreate(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	all, err := users.List(t.Context(), 1, 1000)
+	all, err := users.ListUsers(t.Context(), 1, 1000)
 	if err != nil || len(all) != 200 {
 		t.Fatalf("len = %d, err = %v", len(all), err)
 	}
