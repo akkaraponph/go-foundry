@@ -1,52 +1,94 @@
-# In-memory store and unit of work
+# PostgreSQL unit of work
 
 ## Scope
 
-`internal/platform/database/store` owns transaction coordination only. Todo,
-Journal, Reading List, and User repositories own their records, indexes,
-uniqueness rules, and errors. Do not add a generic CRUD repository to `store`.
-A new feature should implement the operations its application port needs.
+`internal/platform/database/store` owns transaction coordination only:
+`*store.UnitOfWork` (`UnitOfWork`, `DB`) and `store.Work`. Feature repositories
+own their queries, uniqueness rules, and errors. Do not add a generic CRUD
+repository to `store`. A new feature implements the operations its application
+port needs.
+
+There is no in-memory store. The earlier `store.Store`, `Store.Read/Write`, and
+`Tx.Undo` were removed, along with the in-memory repositories and the unscoped
+"legacy" runtime that used them. `*store.UnitOfWork` is the single production
+transaction standard.
 
 ## Transaction boundary
 
-Create a single `store.Store` for feature repositories that must participate in
-one transaction. The application operation calls `WithinTx(ctx, callback)` and
-passes the callback's context to every participating repository call. Each
-repository uses `Store.Read` for reads and `Store.Write` for mutations, registering
-an inverse operation with `Tx.Undo` immediately after each mutation. Returning
-an error rolls back all registered mutations in reverse order. Cancellation
-before commit and panics also roll back. A successful callback commits when
-`WithinTx` returns nil. Standalone `Write` calls run as one-operation transactions.
+A service holds the concrete `*store.UnitOfWork` and runs each use case that
+needs atomicity as:
 
-The store holds one write lock for the full transaction, so other readers and
-writers cannot see uncommitted records. Keep callbacks short. Do not perform
-external I/O, spawn concurrent work, or call a repository with the parent
-context inside a transaction. Nested transactions are rejected. A transaction
-context cannot be used after completion or with a different store.
+```go
+err := s.uow.UnitOfWork(ctx, func(txCtx context.Context) error {
+	// every repository call in this use case takes txCtx
+	return s.repo.Create(txCtx, record)
+})
+```
 
-## Unit of work across layers
+Assign result variables only inside the callback's success path and return them
+after `UnitOfWork` returns nil, so a rolled-back use case yields no value.
+Services never call GORM or `store.Work`.
 
-Services own the transaction boundary through the port `ports.UnitOfWork`
-(`WithinTx`) and pass the callback's `txCtx` to every repository call of the use
-case. Services never import `internal/platform/database/store`. The in-memory
-`*store.Store` implements `ports.UnitOfWork` for the Todo, Journal, and Reading
-List repositories, which hold that store and use `Read`/`Write`. The PostgreSQL
-equivalents are `*store.UnitOfWork` (control plane, repositories call
-`store.Work(ctx, r.uow.DB())`) and `*store.TenantUnitOfWork` (tenant scoped,
-`WithinTenant` plus `store.ScopedTx(ctx, r.uow.DB(), tenantID)`); see
-`docs/architecture.md` (service and repository layering).
+`UnitOfWork` guarantees:
+
+- commit when the callback returns nil, and the commit error is returned;
+- rollback on a callback error, a panic (re-raised), or a context canceled
+  before commit, even when the callback itself returned nil;
+- nested transactions are rejected (`ErrNestedTransaction`), including through
+  another unit of work;
+- a nil unit of work, nil callback, or already canceled context is refused.
+
+A repository holds only the unit of work and resolves its handle with
+`store.Work(ctx, r.uow.DB())`. `Work` returns the open transaction's handle and
+`inTx == true`; outside a transaction it returns a plain connection and
+`inTx == false`. It rejects a context whose transaction ended
+(`ErrTransactionClosed`) and a handle belonging to another pool
+(`ErrWrongDatabase`). Writes and tenant-scoped operations must check `inTx` and
+fail closed (`ErrMissingControlTx`, `serviceopt.ErrMissingTenantScope`).
+
+Keep callbacks short. Do not start goroutines, do external I/O, publish events,
+or call a repository with the parent `ctx` inside the callback.
+
+## Tenant scoping
+
+For workspace data, authorize first, then open the unit of work and bind the
+tenant as its first step:
+
+```go
+access, err := s.auth.Require(ctx, actor, tenantID, tenant.PermissionResourcesWrite)
+...
+err = s.uow.UnitOfWork(ctx, func(txCtx context.Context) error {
+	txCtx, err := serviceopt.BindTenant(txCtx, s.uow, access)
+	if err != nil {
+		return err
+	}
+	return s.repo.CreateTodo(txCtx, access.TenantID, todo)
+})
+```
+
+`serviceopt.BindTenant` sets transaction-local `app.tenant_id` with
+`set_config(..., true)` inside the service's transaction; it never opens one.
+It fails closed for blank access, no transaction, a closed or foreign
+transaction, and a transaction already bound to another tenant. Tenant
+repositories call `serviceopt.RequireTenant(ctx, r.uow.DB(), tenantID)` after
+`Work` reported `inTx`, and keep a `tenant_id` predicate in every query, so
+isolation holds through both the application and PostgreSQL RLS.
 
 ## Guarantees and limits
 
-- **Atomicity:** Registered in-memory mutations commit or roll back together.
-- **Consistency:** Feature repositories enforce their own invariants while the
-  store serializes writes; callers must register undo for every mutation.
-- **Isolation:** One store-wide lock serializes transactions and blocks readers
-  during uncommitted writes.
-- **Durability:** None across process restart or crash. Records and undo logs
-  exist only in memory. Use a durable database transaction when persistence is
-  required.
+- **Atomicity and isolation:** PostgreSQL transactions at the server's default
+  isolation level (READ COMMITTED). A read followed by a write is not atomic by
+  itself.
+- **Read-modify-write:** use a conditional `UPDATE ... WHERE tenant_id = ? AND
+  id = ?` with a `RowsAffected` check, `SELECT ... FOR UPDATE`, or a unique
+  constraint, and test with concurrent sessions. A process-local mutex does not
+  protect multiple instances.
+- **Durability:** committed data survives restarts.
 
-This mechanism does not make external events or network effects transactional.
-Publish a best-effort event only after the outermost successful commit. For
-required delivery, use a durable outbox with the eventual database write.
+A transaction does not make external events or network effects transactional.
+Publish a best-effort event only after the outermost successful commit, and do
+not fail a committed write because publication failed. For required delivery,
+use a durable outbox written in the same transaction.
+
+See `docs/architecture.md` (PostgreSQL transactions) and `tests/integration`
+(`unit_of_work_test.go`, `tenant_scope_test.go`) for verified behavior.

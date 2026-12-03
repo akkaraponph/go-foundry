@@ -10,25 +10,44 @@ import (
 	"golang-hexagonal-base/internal/platform/database"
 	"golang-hexagonal-base/internal/platform/database/models"
 	"golang-hexagonal-base/internal/platform/database/store"
+	"golang-hexagonal-base/internal/shared/serviceopt"
+
 	"gorm.io/gorm"
 )
 
 var _ ports.TenantItemRepository = (*Repository)(nil)
 
 // Repository persists tenant-scoped reading list items in PostgreSQL.
-// Every method requires an active WithinTenant transaction matching tenantID.
+// Queries include the tenant ID as a filter.
 type Repository struct {
-	uow *store.TenantUnitOfWork
+	uow *store.UnitOfWork
 }
 
 // NewRepository constructs a PostgreSQL reading list repository bound to uow's database
-// handle, so it always joins the transaction uow.WithinTenant opened.
-func NewRepository(uow *store.TenantUnitOfWork) ports.TenantItemRepository {
+// handle, so it always joins the transaction uow.UnitOfWork opened.
+func NewRepository(uow *store.UnitOfWork) ports.TenantItemRepository {
 	return &Repository{uow: uow}
 }
 
-func (r *Repository) Create(ctx context.Context, tenantID tenant.TenantID, item domain.Item) error {
-	tx, err := store.ScopedTx(ctx, r.uow.DB(), tenantID)
+// work returns the handle of the open transaction bound to tenantID. It fails
+// closed: outside a transaction, or in one bound to another tenant, it never
+// falls back to the unscoped root connection.
+func (r *Repository) work(ctx context.Context, tenantID tenant.TenantID) (*gorm.DB, error) {
+	tx, inTx, err := store.Work(ctx, r.uow.DB())
+	if err != nil {
+		return nil, err
+	}
+	if !inTx {
+		return nil, serviceopt.ErrMissingTenantScope
+	}
+	if err := serviceopt.RequireTenant(ctx, r.uow.DB(), tenantID); err != nil {
+		return nil, err
+	}
+	return tx, nil
+}
+
+func (r *Repository) CreateReadingListItem(ctx context.Context, tenantID tenant.TenantID, item domain.Item) error {
+	tx, err := r.work(ctx, tenantID)
 	if err != nil {
 		return err
 	}
@@ -47,8 +66,8 @@ func (r *Repository) Create(ctx context.Context, tenantID tenant.TenantID, item 
 	return nil
 }
 
-func (r *Repository) GetByID(ctx context.Context, tenantID tenant.TenantID, id string) (domain.Item, error) {
-	tx, err := store.ScopedTx(ctx, r.uow.DB(), tenantID)
+func (r *Repository) GetReadingListItemByID(ctx context.Context, tenantID tenant.TenantID, id string) (domain.Item, error) {
+	tx, err := r.work(ctx, tenantID)
 	if err != nil {
 		return domain.Item{}, err
 	}
@@ -65,8 +84,8 @@ func (r *Repository) GetByID(ctx context.Context, tenantID tenant.TenantID, id s
 	return toDomainItem(row), nil
 }
 
-func (r *Repository) List(ctx context.Context, tenantID tenant.TenantID, page, pageSize int) ([]domain.Item, error) {
-	tx, err := store.ScopedTx(ctx, r.uow.DB(), tenantID)
+func (r *Repository) ListReadingListItems(ctx context.Context, tenantID tenant.TenantID, page, pageSize int) ([]domain.Item, error) {
+	tx, err := r.work(ctx, tenantID)
 	if err != nil {
 		return nil, err
 	}
@@ -88,8 +107,8 @@ func (r *Repository) List(ctx context.Context, tenantID tenant.TenantID, page, p
 	return items, nil
 }
 
-func (r *Repository) Count(ctx context.Context, tenantID tenant.TenantID) (int, error) {
-	tx, err := store.ScopedTx(ctx, r.uow.DB(), tenantID)
+func (r *Repository) CountReadingListItems(ctx context.Context, tenantID tenant.TenantID) (int, error) {
+	tx, err := r.work(ctx, tenantID)
 	if err != nil {
 		return 0, err
 	}
@@ -102,8 +121,8 @@ func (r *Repository) Count(ctx context.Context, tenantID tenant.TenantID) (int, 
 	return int(count), nil
 }
 
-func (r *Repository) Update(ctx context.Context, tenantID tenant.TenantID, item domain.Item) error {
-	tx, err := store.ScopedTx(ctx, r.uow.DB(), tenantID)
+func (r *Repository) UpdateReadingListItem(ctx context.Context, tenantID tenant.TenantID, item domain.Item) error {
+	tx, err := r.work(ctx, tenantID)
 	if err != nil {
 		return err
 	}
@@ -123,8 +142,8 @@ func (r *Repository) Update(ctx context.Context, tenantID tenant.TenantID, item 
 	return nil
 }
 
-func (r *Repository) Delete(ctx context.Context, tenantID tenant.TenantID, id string) error {
-	tx, err := store.ScopedTx(ctx, r.uow.DB(), tenantID)
+func (r *Repository) DeleteReadingListItem(ctx context.Context, tenantID tenant.TenantID, id string) error {
+	tx, err := r.work(ctx, tenantID)
 	if err != nil {
 		return err
 	}

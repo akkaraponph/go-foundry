@@ -7,8 +7,19 @@ import (
 	"testing"
 )
 
+// setRequiredEnv provides the PostgreSQL and JWT settings every configuration needs.
+func setRequiredEnv(t *testing.T) {
+	t.Helper()
+	t.Setenv("APP_RUNTIME_MODE", "")
+	t.Setenv("APP_DATABASE_DSN", "postgres://user:pass@127.0.0.1:5432/db?sslmode=disable")
+	t.Setenv("APP_JWT_ISSUER", "hexagonal-issuer")
+	t.Setenv("APP_JWT_AUDIENCE", "hexagonal-api")
+	t.Setenv("APP_JWT_SECRET", "0123456789abcdef0123456789abcdef")
+}
+
 func TestLoadPrecedence(t *testing.T) {
 	t.Chdir(t.TempDir())
+	setRequiredEnv(t)
 	t.Setenv("APP_CONFIG_FILE", "")
 	t.Setenv("APP_HTTP_ADDR", "")
 	t.Setenv("HTTP_ADDR", "")
@@ -38,6 +49,7 @@ func TestLoadPrecedence(t *testing.T) {
 
 func TestLoadRejectsInvalidConfiguration(t *testing.T) {
 	t.Chdir(t.TempDir())
+	setRequiredEnv(t)
 	t.Setenv("APP_HTTP_ADDR", "")
 	t.Setenv("HTTP_ADDR", "")
 	t.Setenv("APP_CONFIG_FILE", "")
@@ -65,6 +77,7 @@ func TestLoadRejectsInvalidConfiguration(t *testing.T) {
 
 func TestLoadLokiConfiguration(t *testing.T) {
 	t.Chdir(t.TempDir())
+	setRequiredEnv(t)
 	t.Setenv("APP_CONFIG_FILE", "")
 	t.Setenv("APP_HTTP_ADDR", "")
 	t.Setenv("HTTP_ADDR", "")
@@ -156,5 +169,9 @@ func TestLoadTenantModeConfiguration(t *testing.T) {
 	t.Setenv("APP_RUNTIME_MODE", "unknown")
 	if _, err := Load(); err == nil {
 		t.Fatal("accepted unknown APP_RUNTIME_MODE")
+	}
+	t.Setenv("APP_RUNTIME_MODE", "legacy")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "legacy was removed") {
+		t.Fatalf("legacy runtime mode: %v", err)
 	}
 }

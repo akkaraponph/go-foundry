@@ -7,10 +7,11 @@ import (
 	"golang-hexagonal-base/internal/modules/journal/domain"
 )
 
-// EntryRequest is the body of a journal entry create or update.
+// EntryRequest is the body of a workspace-scoped journal entry create or update.
+// Pointer fields let the handler reject omitted values.
 type EntryRequest struct {
-	Title string `json:"title"`
-	Body  string `json:"body"`
+	Title *string `json:"title"`
+	Body  *string `json:"body"`
 }
 
 // EntryResponse is a journal entry as returned to clients.

@@ -12,8 +12,11 @@ import (
 	"testing"
 	"time"
 
+	tenant "golang-hexagonal-base/internal/modules/tenant/domain"
 	"golang-hexagonal-base/internal/platform/database"
 	"golang-hexagonal-base/internal/platform/database/migrations"
+	"golang-hexagonal-base/internal/platform/database/store"
+	"golang-hexagonal-base/internal/shared/serviceopt"
 	"gorm.io/gorm"
 )
 
@@ -169,4 +172,16 @@ func grantRuntimePermissions(t *testing.T, migDB *gorm.DB, runtimeDSN string) {
 			t.Fatalf("grantRuntimePermissions %q: %v", stmt, err)
 		}
 	}
+}
+
+// inTenant runs fn in one transaction bound to access, the way a service does:
+// it opens the unit of work, then binds the authorized tenant inside it.
+func inTenant(ctx context.Context, uow *store.UnitOfWork, access tenant.Access, fn func(context.Context) error) error {
+	return uow.UnitOfWork(ctx, func(txCtx context.Context) error {
+		scoped, err := serviceopt.BindTenant(txCtx, uow, access)
+		if err != nil {
+			return err
+		}
+		return fn(scoped)
+	})
 }

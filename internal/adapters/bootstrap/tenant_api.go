@@ -6,42 +6,44 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/gofiber/fiber/v3"
-	"github.com/gofiber/fiber/v3/middleware/helmet"
-	"github.com/gofiber/fiber/v3/middleware/limiter"
-	"github.com/gofiber/fiber/v3/middleware/recover"
 	"golang-hexagonal-base/internal/adapters/http/tenanthttp"
+	journalhandlers "golang-hexagonal-base/internal/modules/journal/adapters/handlers"
+	readinghandlers "golang-hexagonal-base/internal/modules/reading_list/adapters/handlers"
 	tenanthandlers "golang-hexagonal-base/internal/modules/tenant/adapters/handlers"
-	tenantpg "golang-hexagonal-base/internal/modules/tenant/adapters/repository"
-	tenantports "golang-hexagonal-base/internal/modules/tenant/ports"
-	tenantservices "golang-hexagonal-base/internal/modules/tenant/services"
+	todohandlers "golang-hexagonal-base/internal/modules/todo/adapters/handlers"
 	"golang-hexagonal-base/internal/platform/database"
-	"golang-hexagonal-base/internal/platform/database/store"
 	"golang-hexagonal-base/internal/platform/httpresponse"
 	"golang-hexagonal-base/internal/shared/configs"
 	"golang-hexagonal-base/internal/shared/helpers"
 	"golang-hexagonal-base/pkg/jwt"
-	"gorm.io/gorm"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v3/middleware/helmet"
+	"github.com/gofiber/fiber/v3/middleware/limiter"
+	"github.com/gofiber/fiber/v3/middleware/recover"
 )
 
-// BuildAPI constructs the HTTP application for the configured runtime mode.
-// Legacy mode remains the default; tenant mode requires PostgreSQL readiness
-// and valid JWT settings, and omits legacy unscoped routes.
+// Per-client request limit. The key is the connection's remote IP; forwarded
+// headers are not trusted, so behind a reverse proxy configure Fiber's
+// TrustProxy settings before relying on per-client limits.
+const requestsPerMinute = 300
+
+// BuildAPI constructs the HTTP application. The only runtime mode is tenant:
+// PostgreSQL-backed, workspace scoped, authenticated with bearer JWTs. A
+// legacy or unknown mode is a startup error rather than a silent fallback.
 func BuildAPI(ctx context.Context, cfg configs.Config, logger *slog.Logger) (*fiber.App, error) {
 	switch cfg.RuntimeMode {
-	case "", configs.RuntimeModeLegacy:
-		return NewAPI(logger), nil
-	case configs.RuntimeModeTenant:
+	case "", configs.RuntimeModeTenant:
 		return NewTenantAPI(ctx, cfg, logger)
 	default:
 		return nil, fmt.Errorf("unsupported runtime_mode %q", cfg.RuntimeMode)
 	}
 }
 
-// NewTenantAPI constructs the tenant-mode Fiber app backed by PostgreSQL and
-// bearer JWT authentication. It fails fast on invalid settings, unreachable
-// PostgreSQL, missing migrations/policies, or an unsafe database role, and
-// closes the database pool on shutdown.
+// NewTenantAPI constructs the Fiber app backed by PostgreSQL and bearer JWT
+// authentication. It fails fast on invalid settings, unreachable PostgreSQL,
+// missing migrations/policies, or an unsafe database role, and closes the
+// database pool on shutdown.
 func NewTenantAPI(ctx context.Context, cfg configs.Config, logger *slog.Logger) (*fiber.App, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -57,41 +59,17 @@ func NewTenantAPI(ctx context.Context, cfg configs.Config, logger *slog.Logger) 
 	if err != nil {
 		return nil, fmt.Errorf("tenant JWT setup: %w", err)
 	}
-
-	db, err := database.Open(ctx, database.PoolConfig{
-		DSN:             cfg.Database.DSN,
-		MaxOpenConns:    cfg.Database.MaxOpenConns,
-		MaxIdleConns:    cfg.Database.MaxIdleConns,
-		ConnMaxLifetime: cfg.Database.ConnMaxLifetime,
-		ConnMaxIdleTime: cfg.Database.ConnMaxIdleTime,
-	})
+	rt, err := newRuntime(ctx, cfg.Database, logger)
 	if err != nil {
-		return nil, fmt.Errorf("tenant database setup: %w", err)
+		return nil, err
 	}
-	sqlDB, err := db.DB()
-	if err != nil {
-		return nil, fmt.Errorf("tenant database pool: %w", err)
-	}
-	if err := database.VerifyTenantSchemaReady(ctx, db); err != nil {
-		_ = sqlDB.Close()
-		return nil, fmt.Errorf("tenant database readiness: %w", err)
-	}
-
-	controlTx := store.NewUnitOfWork(db)
-	tenantRepo := tenantpg.NewRepository(controlTx)
-	tenantSvc := tenantservices.NewService(tenantRepo, controlTx, tenantservices.WithLogger(logger))
-
-	app := newTenantFiberApp(db, jwtMgr, tenantSvc, logger)
-	app.Hooks().OnPostShutdown(func(error) error { return sqlDB.Close() })
+	app := newTenantFiberApp(rt, jwtMgr, logger)
+	app.Hooks().OnPostShutdown(func(error) error { return rt.Close() })
 	return app, nil
 }
 
-func newTenantFiberApp(
-	db *gorm.DB,
-	verifier tenanthttp.TokenVerifier,
-	workspaces tenantports.WorkspaceService,
-	logger *slog.Logger,
-) *fiber.App {
+func newTenantFiberApp(rt *runtime, verifier tenanthttp.TokenVerifier, logger *slog.Logger) *fiber.App {
+	db, workspaces := rt.db, rt.workspaces
 	app := fiber.New(fiber.Config{
 		BodyLimit:    1 << 20,
 		ReadTimeout:  10 * time.Second,
@@ -138,10 +116,8 @@ func newTenantFiberApp(
 	auth := tenanthttp.BearerAuthMiddleware(verifier, workspaces, logger)
 	app.Use("/workspaces", auth)
 	tenanthandlers.RegisterRoutes(app, tenanthandlers.NewHandler(workspaces))
-	registerTenantResourceRoutes(app, db, workspaces)
+	todohandlers.RegisterTenantRoutes(app, todohandlers.NewHandler(workspaces, rt.todos))
+	journalhandlers.RegisterTenantRoutes(app, journalhandlers.NewHandler(workspaces, rt.journal))
+	readinghandlers.RegisterTenantRoutes(app, readinghandlers.NewTenantHandler(workspaces, rt.reading))
 	return app
-}
-
-func registerTenantResourceRoutes(_ *fiber.App, _ *gorm.DB, _ tenantports.Authorizer) {
-	// Resource routes are registered in T5 (Reading List) and T6 (Todo).
 }

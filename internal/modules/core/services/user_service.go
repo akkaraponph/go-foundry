@@ -2,58 +2,62 @@ package services
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
-	"fmt"
-	"log/slog"
 	"strings"
 	"time"
 
 	"golang-hexagonal-base/internal/modules/core/domain"
 	"golang-hexagonal-base/internal/modules/core/ports"
+	"golang-hexagonal-base/internal/platform/database/store"
 	"golang-hexagonal-base/internal/shared/pagination"
+	"golang-hexagonal-base/internal/shared/serviceopt"
 
 	"github.com/samber/mo"
 )
 
-// UserService implements the user use cases.
+// publishTimeout bounds post-commit event publication.
+const publishTimeout = 5 * time.Second
+
+// UserService implements the user use cases. It owns each use case's
+// transaction through the PostgreSQL unit of work.
 type UserService struct {
 	repo   ports.UserRepository
+	uow    *store.UnitOfWork
 	events ports.UserCreatedPublisher
-	now    func() time.Time
-	newID  func() (string, error)
+	deps   serviceopt.Deps
 }
 
-// NewUserService constructs the service with its user repository.
-func NewUserService(repo ports.UserRepository) ports.UserService {
-	return &UserService{repo: repo, now: time.Now, newID: randomID}
+// NewUserService constructs the service with its user repository and unit of work.
+func NewUserService(repo ports.UserRepository, uow *store.UnitOfWork, opts ...serviceopt.Option) ports.UserService {
+	return &UserService{repo: repo, uow: uow, deps: serviceopt.Apply(opts...)}
 }
 
-// NewUserServiceWithPublisher constructs a service that publishes after a successful write.
-func NewUserServiceWithPublisher(repo ports.UserRepository, events ports.UserCreatedPublisher) ports.UserService {
-	return &UserService{repo: repo, events: events, now: time.Now, newID: randomID}
+// NewUserServiceWithPublisher constructs a service that publishes user.created.v1
+// after the creating transaction commits.
+func NewUserServiceWithPublisher(repo ports.UserRepository, uow *store.UnitOfWork, events ports.UserCreatedPublisher, opts ...serviceopt.Option) ports.UserService {
+	return &UserService{repo: repo, uow: uow, events: events, deps: serviceopt.Apply(opts...)}
 }
 
 func (s *UserService) CreateUser(ctx context.Context, input ports.CreateUserInput) mo.Result[domain.User] {
 	if err := ctx.Err(); err != nil {
 		return mo.Err[domain.User](err)
 	}
-	id, err := s.newID()
-	if err != nil {
-		return mo.Err[domain.User](fmt.Errorf("generate user id: %w", err))
-	}
-	user, err := domain.NewUser(id, input.Name, input.Email, s.now())
+	user, err := domain.NewUser(s.deps.NewID(), input.Name, input.Email, s.deps.Now())
 	if err != nil {
 		return mo.Err[domain.User](err)
 	}
-	if err := s.repo.CreateUser(ctx, user); err != nil {
+	if err := s.uow.UnitOfWork(ctx, func(txCtx context.Context) error {
+		return s.repo.CreateUser(txCtx, user)
+	}); err != nil {
 		return mo.Err[domain.User](err)
 	}
-	// The repository write has completed. Publication is best effort and cannot
-	// turn the successful write into a retryable create failure.
+	// The transaction has committed. Publication happens outside it, is best
+	// effort, and cannot turn the committed write into a retryable failure.
+	// It no longer depends on the request staying alive.
 	if s.events != nil {
-		if err := s.events.PublishUserCreated(ctx, user.ID); err != nil {
-			slog.ErrorContext(ctx, "user creation event was not published", "user_id", user.ID, "error", err)
+		pubCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), publishTimeout)
+		defer cancel()
+		if err := s.events.PublishUserCreated(pubCtx, user.ID); err != nil {
+			s.deps.Logger.ErrorContext(ctx, "user creation event was not published", "user_id", user.ID, "error", err)
 		}
 	}
 	return mo.Ok(user)
@@ -76,12 +80,4 @@ func (s *UserService) ListUsers(ctx context.Context, page, pageSize int) mo.Resu
 	}
 	page, pageSize = pagination.Normalize(page, pageSize)
 	return mo.TupleToResult(s.repo.ListUsers(ctx, page, pageSize))
-}
-
-func randomID() (string, error) {
-	var id [16]byte
-	if _, err := rand.Read(id[:]); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(id[:]), nil
 }

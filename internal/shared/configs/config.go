@@ -14,10 +14,10 @@ import (
 	"github.com/spf13/viper"
 )
 
-const (
-	RuntimeModeLegacy = "legacy"
-	RuntimeModeTenant = "tenant"
-)
+// RuntimeModeTenant is the only runtime mode: PostgreSQL-backed, workspace
+// scoped, and authenticated with bearer JWTs. The unauthenticated in-memory
+// "legacy" mode was removed; configuring it is a startup error.
+const RuntimeModeTenant = "tenant"
 
 // Config is a startup snapshot of the application's settings.
 type Config struct {
@@ -32,7 +32,7 @@ type HTTP struct {
 	Addr string `mapstructure:"addr"`
 }
 
-// Database configures the PostgreSQL connection pool required in tenant mode.
+// Database configures the PostgreSQL connection pool.
 type Database struct {
 	DSN             string        `mapstructure:"dsn"`
 	MaxOpenConns    int           `mapstructure:"max_open_conns"`
@@ -41,7 +41,7 @@ type Database struct {
 	ConnMaxIdleTime time.Duration `mapstructure:"conn_max_idle_time"`
 }
 
-// JWT configures bearer token verification (and test/operator issuance) in tenant mode.
+// JWT configures bearer token verification (and test/operator issuance).
 type JWT struct {
 	Issuer   string        `mapstructure:"issuer"`
 	Audience string        `mapstructure:"audience"`
@@ -97,7 +97,7 @@ func Load() (Config, error) {
 	}
 
 	v := viper.New()
-	v.SetDefault("runtime_mode", RuntimeModeLegacy)
+	v.SetDefault("runtime_mode", RuntimeModeTenant)
 	v.SetDefault("http.addr", ":3000")
 	v.SetDefault("log.level", "info")
 	v.SetDefault("log.format", "json")
@@ -156,9 +156,11 @@ func Load() (Config, error) {
 
 func (c Config) validate() error {
 	switch c.RuntimeMode {
-	case RuntimeModeLegacy, RuntimeModeTenant:
+	case RuntimeModeTenant:
+	case "legacy":
+		return errors.New("runtime_mode legacy was removed; use tenant with PostgreSQL (see docs/architecture.md)")
 	default:
-		return errors.New("runtime_mode must be legacy or tenant")
+		return errors.New("runtime_mode must be tenant")
 	}
 	if strings.TrimSpace(c.HTTP.Addr) != c.HTTP.Addr {
 		return errors.New("http.addr must not contain surrounding whitespace")
@@ -174,28 +176,26 @@ func (c Config) validate() error {
 	if err := c.Log.validate(); err != nil {
 		return err
 	}
-	if c.RuntimeMode == RuntimeModeTenant {
-		if strings.TrimSpace(c.Database.DSN) == "" {
-			return errors.New("CRITICAL CONFIGURATION ERROR: APP_DATABASE_DSN is required when APP_RUNTIME_MODE=tenant")
-		}
-		if c.Database.MaxOpenConns < 1 || c.Database.MaxIdleConns < 0 || c.Database.MaxIdleConns > c.Database.MaxOpenConns {
-			return errors.New("database.max_open_conns must be >= 1 and >= database.max_idle_conns")
-		}
-		if c.Database.ConnMaxLifetime <= 0 || c.Database.ConnMaxIdleTime <= 0 {
-			return errors.New("database.conn_max_lifetime and database.conn_max_idle_time must be positive")
-		}
-		if c.JWT.Issuer == "" || strings.TrimSpace(c.JWT.Issuer) != c.JWT.Issuer {
-			return errors.New("CRITICAL CONFIGURATION ERROR: APP_JWT_ISSUER is required when APP_RUNTIME_MODE=tenant")
-		}
-		if c.JWT.Audience == "" || strings.TrimSpace(c.JWT.Audience) != c.JWT.Audience {
-			return errors.New("CRITICAL CONFIGURATION ERROR: APP_JWT_AUDIENCE is required when APP_RUNTIME_MODE=tenant")
-		}
-		if len(c.JWT.Secret) < 32 {
-			return errors.New("CRITICAL CONFIGURATION ERROR: APP_JWT_SECRET must contain at least 32 bytes when APP_RUNTIME_MODE=tenant")
-		}
-		if c.JWT.TTL < time.Second || c.JWT.TTL > 30*24*time.Hour {
-			return errors.New("jwt.ttl must be between 1s and 720h")
-		}
+	if strings.TrimSpace(c.Database.DSN) == "" {
+		return errors.New("CRITICAL CONFIGURATION ERROR: APP_DATABASE_DSN is required")
+	}
+	if c.Database.MaxOpenConns < 1 || c.Database.MaxIdleConns < 0 || c.Database.MaxIdleConns > c.Database.MaxOpenConns {
+		return errors.New("database.max_open_conns must be >= 1 and >= database.max_idle_conns")
+	}
+	if c.Database.ConnMaxLifetime <= 0 || c.Database.ConnMaxIdleTime <= 0 {
+		return errors.New("database.conn_max_lifetime and database.conn_max_idle_time must be positive")
+	}
+	if c.JWT.Issuer == "" || strings.TrimSpace(c.JWT.Issuer) != c.JWT.Issuer {
+		return errors.New("CRITICAL CONFIGURATION ERROR: APP_JWT_ISSUER is required")
+	}
+	if c.JWT.Audience == "" || strings.TrimSpace(c.JWT.Audience) != c.JWT.Audience {
+		return errors.New("CRITICAL CONFIGURATION ERROR: APP_JWT_AUDIENCE is required")
+	}
+	if len(c.JWT.Secret) < 32 {
+		return errors.New("CRITICAL CONFIGURATION ERROR: APP_JWT_SECRET must contain at least 32 bytes")
+	}
+	if c.JWT.TTL < time.Second || c.JWT.TTL > 30*24*time.Hour {
+		return errors.New("jwt.ttl must be between 1s and 720h")
 	}
 	return nil
 }

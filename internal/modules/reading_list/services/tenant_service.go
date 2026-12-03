@@ -9,10 +9,10 @@ import (
 	"golang-hexagonal-base/internal/modules/reading_list/domain"
 	"golang-hexagonal-base/internal/modules/reading_list/ports"
 	tenant "golang-hexagonal-base/internal/modules/tenant/domain"
+	"golang-hexagonal-base/internal/platform/database/store"
 	apperrors "golang-hexagonal-base/internal/shared/errors"
 	"golang-hexagonal-base/internal/shared/pagination"
 	"golang-hexagonal-base/internal/shared/serviceopt"
-	"golang-hexagonal-base/internal/shared/transaction"
 )
 
 var (
@@ -26,13 +26,13 @@ var _ ports.TenantItemService = (*TenantService)(nil)
 // TenantService implements workspace-isolated reading list item use cases.
 type TenantService struct {
 	auth ports.Authorizer
-	uow  ports.TenantUnitOfWork
+	uow  *store.UnitOfWork
 	deps serviceopt.Deps
 	repo ports.TenantItemRepository
 }
 
 // NewTenantService constructs a tenant-scoped reading list service.
-func NewTenantService(auth ports.Authorizer, uow ports.TenantUnitOfWork, repo ports.TenantItemRepository, opts ...serviceopt.Option) ports.TenantItemService {
+func NewTenantService(auth ports.Authorizer, uow *store.UnitOfWork, repo ports.TenantItemRepository, opts ...serviceopt.Option) ports.TenantItemService {
 	return &TenantService{
 		auth: auth,
 		uow:  uow,
@@ -53,12 +53,21 @@ func (s *TenantService) Create(ctx context.Context, actor tenant.UserID, tenantI
 	if err != nil {
 		return mo.Err[domain.Item](mapTenantDomainError(err))
 	}
-	return mo.TupleToResult(transaction.DoTenant(ctx, s.uow, access, func(txCtx context.Context) (domain.Item, error) {
-		if err := s.repo.Create(txCtx, access.TenantID, record); err != nil {
-			return domain.Item{}, mapTenantDomainError(err)
+	var out domain.Item
+	if err := s.uow.UnitOfWork(ctx, func(txCtx context.Context) error {
+		txCtx, err := serviceopt.BindTenant(txCtx, s.uow, access)
+		if err != nil {
+			return err
 		}
-		return record, nil
-	}))
+		if err := s.repo.CreateReadingListItem(txCtx, access.TenantID, record); err != nil {
+			return mapTenantDomainError(err)
+		}
+		out = record
+		return nil
+	}); err != nil {
+		return mo.Err[domain.Item](err)
+	}
+	return mo.Ok(out)
 }
 
 func (s *TenantService) GetByID(ctx context.Context, actor tenant.UserID, tenantID tenant.TenantID, id string) mo.Result[domain.Item] {
@@ -73,10 +82,22 @@ func (s *TenantService) GetByID(ctx context.Context, actor tenant.UserID, tenant
 	if id == "" {
 		return mo.Err[domain.Item](errInvalidReadingID)
 	}
-	return mo.TupleToResult(transaction.DoTenant(ctx, s.uow, access, func(txCtx context.Context) (domain.Item, error) {
-		item, err := s.repo.GetByID(txCtx, access.TenantID, id)
-		return item, mapTenantDomainError(err)
-	}))
+	var out domain.Item
+	if err := s.uow.UnitOfWork(ctx, func(txCtx context.Context) error {
+		txCtx, err := serviceopt.BindTenant(txCtx, s.uow, access)
+		if err != nil {
+			return err
+		}
+		item, err := s.repo.GetReadingListItemByID(txCtx, access.TenantID, id)
+		if err := mapTenantDomainError(err); err != nil {
+			return err
+		}
+		out = item
+		return nil
+	}); err != nil {
+		return mo.Err[domain.Item](err)
+	}
+	return mo.Ok(out)
 }
 
 func (s *TenantService) List(ctx context.Context, actor tenant.UserID, tenantID tenant.TenantID, page, pageSize int) mo.Result[ports.ItemPage] {
@@ -88,17 +109,26 @@ func (s *TenantService) List(ctx context.Context, actor tenant.UserID, tenantID 
 		return mo.Err[ports.ItemPage](err)
 	}
 	page, pageSize = pagination.Normalize(page, pageSize)
-	return mo.TupleToResult(transaction.DoTenant(ctx, s.uow, access, func(txCtx context.Context) (ports.ItemPage, error) {
-		items, err := s.repo.List(txCtx, access.TenantID, page, pageSize)
+	var out ports.ItemPage
+	if err := s.uow.UnitOfWork(ctx, func(txCtx context.Context) error {
+		txCtx, err := serviceopt.BindTenant(txCtx, s.uow, access)
 		if err != nil {
-			return ports.ItemPage{}, mapTenantDomainError(err)
+			return err
 		}
-		count, err := s.repo.Count(txCtx, access.TenantID)
+		items, err := s.repo.ListReadingListItems(txCtx, access.TenantID, page, pageSize)
 		if err != nil {
-			return ports.ItemPage{}, mapTenantDomainError(err)
+			return mapTenantDomainError(err)
 		}
-		return ports.ItemPage{Items: items, Count: count}, nil
-	}))
+		count, err := s.repo.CountReadingListItems(txCtx, access.TenantID)
+		if err != nil {
+			return mapTenantDomainError(err)
+		}
+		out = ports.ItemPage{Items: items, Count: count}
+		return nil
+	}); err != nil {
+		return mo.Err[ports.ItemPage](err)
+	}
+	return mo.Ok(out)
 }
 
 func (s *TenantService) Update(ctx context.Context, actor tenant.UserID, tenantID tenant.TenantID, id string, input ports.ItemInput) mo.Result[domain.Item] {
@@ -113,20 +143,29 @@ func (s *TenantService) Update(ctx context.Context, actor tenant.UserID, tenantI
 	if id == "" {
 		return mo.Err[domain.Item](errInvalidReadingID)
 	}
-	return mo.TupleToResult(transaction.DoTenant(ctx, s.uow, access, func(txCtx context.Context) (domain.Item, error) {
-		existing, err := s.repo.GetByID(txCtx, access.TenantID, id)
+	var out domain.Item
+	if err := s.uow.UnitOfWork(ctx, func(txCtx context.Context) error {
+		txCtx, err := serviceopt.BindTenant(txCtx, s.uow, access)
 		if err != nil {
-			return domain.Item{}, mapTenantDomainError(err)
+			return err
+		}
+		existing, err := s.repo.GetReadingListItemByID(txCtx, access.TenantID, id)
+		if err != nil {
+			return mapTenantDomainError(err)
 		}
 		updated, err := domain.NewItem(existing.ID, input.Title, input.URL, input.Read, existing.CreatedAt)
 		if err != nil {
-			return domain.Item{}, mapTenantDomainError(err)
+			return mapTenantDomainError(err)
 		}
-		if err := s.repo.Update(txCtx, access.TenantID, updated); err != nil {
-			return domain.Item{}, mapTenantDomainError(err)
+		if err := s.repo.UpdateReadingListItem(txCtx, access.TenantID, updated); err != nil {
+			return mapTenantDomainError(err)
 		}
-		return updated, nil
-	}))
+		out = updated
+		return nil
+	}); err != nil {
+		return mo.Err[domain.Item](err)
+	}
+	return mo.Ok(out)
 }
 
 func (s *TenantService) Delete(ctx context.Context, actor tenant.UserID, tenantID tenant.TenantID, id string) mo.Result[struct{}] {
@@ -141,12 +180,19 @@ func (s *TenantService) Delete(ctx context.Context, actor tenant.UserID, tenantI
 	if id == "" {
 		return mo.Err[struct{}](errInvalidReadingID)
 	}
-	return mo.TupleToResult(transaction.DoTenant(ctx, s.uow, access, func(txCtx context.Context) (struct{}, error) {
-		if err := s.repo.Delete(txCtx, access.TenantID, id); err != nil {
-			return struct{}{}, mapTenantDomainError(err)
+	if err := s.uow.UnitOfWork(ctx, func(txCtx context.Context) error {
+		txCtx, err := serviceopt.BindTenant(txCtx, s.uow, access)
+		if err != nil {
+			return err
 		}
-		return struct{}{}, nil
-	}))
+		if err := s.repo.DeleteReadingListItem(txCtx, access.TenantID, id); err != nil {
+			return mapTenantDomainError(err)
+		}
+		return nil
+	}); err != nil {
+		return mo.Err[struct{}](err)
+	}
+	return mo.Ok(struct{}{})
 }
 
 func mapTenantDomainError(err error) error {

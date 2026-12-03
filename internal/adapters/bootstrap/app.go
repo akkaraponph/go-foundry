@@ -1,39 +1,55 @@
 package bootstrap
 
 import (
-	todorepo "golang-hexagonal-base/internal/adapters/repositories/modules/todo"
-	"golang-hexagonal-base/internal/modules/core/ports"
-	"golang-hexagonal-base/internal/modules/core/services"
-	journalrepo "golang-hexagonal-base/internal/modules/journal/adapters/repositories"
+	"context"
+	"log/slog"
+
+	coreports "golang-hexagonal-base/internal/modules/core/ports"
 	journalports "golang-hexagonal-base/internal/modules/journal/ports"
-	journalservices "golang-hexagonal-base/internal/modules/journal/services"
-	readingrepo "golang-hexagonal-base/internal/modules/reading_list/adapters/repositories"
 	readingports "golang-hexagonal-base/internal/modules/reading_list/ports"
-	readingservices "golang-hexagonal-base/internal/modules/reading_list/services"
-	"golang-hexagonal-base/internal/platform/database/store"
+	tenantports "golang-hexagonal-base/internal/modules/tenant/ports"
+	todoports "golang-hexagonal-base/internal/modules/todo/ports"
+	"golang-hexagonal-base/internal/shared/configs"
+	"golang-hexagonal-base/internal/shared/serviceopt"
 )
 
-// App exposes the application services for delivery adapters.
+// serviceLogger passes the application logger to a service's functional options.
+func serviceLogger(logger *slog.Logger) serviceopt.Option { return serviceopt.WithLogger(logger) }
+
+// App exposes the PostgreSQL-backed application services for in-process
+// callers. Resource services are workspace scoped: every call names the acting
+// user and the workspace, and the service authorizes the actor before it
+// touches data. Users are global.
+//
+// Close it when finished; it owns the connection pool.
 type App struct {
-	Todo        ports.TodoService
-	Journal     journalports.EntryService
-	ReadingList readingports.ItemService
-	// UnitOfWork runs Todo, Journal, and Reading List changes in one
-	// transaction. Pass the callback's context to each service call.
-	UnitOfWork ports.UnitOfWork
+	rt *runtime
+
+	Workspaces  tenantports.WorkspaceService
+	Users       coreports.UserService
+	Todo        todoports.TenantTodoService
+	Journal     journalports.TenantEntryService
+	ReadingList readingports.TenantItemService
 }
 
-// NewApp wires the features with in-memory repositories that share one store.
-func NewApp() *App {
-	shared := store.NewStore()
-	todos := todorepo.NewTodoRepository(shared)
-	entries := journalrepo.NewJournalRepository(shared)
-	items := readingrepo.NewReadingListRepository(shared)
-
-	return &App{
-		Todo:        services.NewTodoService(todos),
-		Journal:     journalservices.NewService(entries),
-		ReadingList: readingservices.NewService(items),
-		UnitOfWork:  shared,
+// NewApp opens the configured PostgreSQL database, verifies that the schema is
+// migrated and row-level security is enforced for the runtime role, and wires
+// the services. It returns a startup error instead of falling back to another
+// store. Only cfg.Database is used.
+func NewApp(ctx context.Context, cfg configs.Config, logger *slog.Logger) (*App, error) {
+	rt, err := newRuntime(ctx, cfg.Database, logger)
+	if err != nil {
+		return nil, err
 	}
+	return &App{
+		rt:          rt,
+		Workspaces:  rt.workspaces,
+		Users:       rt.users,
+		Todo:        rt.todos,
+		Journal:     rt.journal,
+		ReadingList: rt.reading,
+	}, nil
 }
+
+// Close stops event delivery and closes the connection pool. Call it once.
+func (a *App) Close() error { return a.rt.Close() }

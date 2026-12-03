@@ -18,6 +18,7 @@ import (
 	"golang-hexagonal-base/internal/platform/database"
 	"golang-hexagonal-base/internal/platform/database/store"
 	apperrors "golang-hexagonal-base/internal/shared/errors"
+	"golang-hexagonal-base/internal/shared/serviceopt"
 )
 
 func seedGlobalUsers(t *testing.T, env testDBEnv, userIDs ...string) {
@@ -42,11 +43,11 @@ func TestV2_WorkspaceLifecycleAndConcurrentOwnershipInvariants(t *testing.T) {
 
 	tx := store.NewUnitOfWork(env.RuntimeDB)
 	repo := tenantpg.NewRepository(tx)
-	svc := tenantservices.NewService(repo, tx)
+	svc := tenantservices.NewTenantService(repo, tx)
 
 	// Failed creation leaves zero orphan rows in PostgreSQL.
 	errBoom := errors.New("abort workspace creation")
-	err := tx.WithinTx(ctx, func(txCtx context.Context) error {
+	err := tx.UnitOfWork(ctx, func(txCtx context.Context) error {
 		ws, wErr := tenant.NewWorkspace("ws-orphan", "Orphan", time.Now())
 		if wErr != nil {
 			return wErr
@@ -63,7 +64,7 @@ func TestV2_WorkspaceLifecycleAndConcurrentOwnershipInvariants(t *testing.T) {
 		return errBoom
 	})
 	if !errors.Is(err, errBoom) {
-		t.Fatalf("WithinTx rollback = %v, want errBoom", err)
+		t.Fatalf("UnitOfWork rollback = %v, want errBoom", err)
 	}
 	var orphanCount int64
 	if err := env.MigratorDB.WithContext(ctx).Raw(`SELECT count(*) FROM tenants WHERE id = 'ws-orphan'`).Scan(&orphanCount).Error; err != nil {
@@ -190,7 +191,7 @@ func TestV3_PostgreSQLTenantScopingRLSAndSingleConnectionReuse(t *testing.T) {
 
 	controlTx := store.NewUnitOfWork(singlePoolDB)
 	tenantRepo := tenantpg.NewRepository(controlTx)
-	tenantSvc := tenantservices.NewService(tenantRepo, controlTx)
+	tenantSvc := tenantservices.NewTenantService(tenantRepo, controlTx)
 
 	wsA, err := tenantSvc.CreateWorkspace(ctx, "u-a", "Workspace A").Get()
 	if err != nil {
@@ -203,7 +204,7 @@ func TestV3_PostgreSQLTenantScopingRLSAndSingleConnectionReuse(t *testing.T) {
 	accessA := tenant.Access{TenantID: wsA.Workspace.ID, ActorID: "u-a"}
 	accessB := tenant.Access{TenantID: wsB.Workspace.ID, ActorID: "u-b"}
 
-	scopedTx := store.NewTenantUnitOfWork(singlePoolDB)
+	scopedTx := store.NewUnitOfWork(singlePoolDB)
 	rlRepo := readingpg.NewRepository(scopedTx)
 
 	itemA, err := readingdomain.NewItem("item-a", "Go Blog", "https://go.dev/blog", false, time.Now())
@@ -215,31 +216,31 @@ func TestV3_PostgreSQLTenantScopingRLSAndSingleConnectionReuse(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := scopedTx.WithinTenant(ctx, accessA, func(txCtx context.Context) error {
-		return rlRepo.Create(txCtx, accessA.TenantID, itemA)
+	if err := inTenant(ctx, scopedTx, accessA, func(txCtx context.Context) error {
+		return rlRepo.CreateReadingListItem(txCtx, accessA.TenantID, itemA)
 	}); err != nil {
 		t.Fatalf("Create itemA in WithinTenant: %v", err)
 	}
-	if err := scopedTx.WithinTenant(ctx, accessB, func(txCtx context.Context) error {
-		return rlRepo.Create(txCtx, accessB.TenantID, itemB)
+	if err := inTenant(ctx, scopedTx, accessB, func(txCtx context.Context) error {
+		return rlRepo.CreateReadingListItem(txCtx, accessB.TenantID, itemB)
 	}); err != nil {
 		t.Fatalf("Create itemB in WithinTenant: %v", err)
 	}
 
 	// 1. Repository calls without WithinTenant or with mismatched tenantID are rejected
 	// rather than falling back to the root connection.
-	if _, err := rlRepo.GetByID(ctx, accessA.TenantID, itemA.ID); !errors.Is(err, store.ErrMissingTenantScope) {
+	if _, err := rlRepo.GetReadingListItemByID(ctx, accessA.TenantID, itemA.ID); !errors.Is(err, serviceopt.ErrMissingTenantScope) {
 		t.Fatalf("unscoped repo GetByID = %v, want ErrMissingTenantScope", err)
 	}
-	if err := scopedTx.WithinTenant(ctx, accessA, func(txCtx context.Context) error {
-		_, mErr := rlRepo.GetByID(txCtx, accessB.TenantID, itemB.ID)
+	if err := inTenant(ctx, scopedTx, accessA, func(txCtx context.Context) error {
+		_, mErr := rlRepo.GetReadingListItemByID(txCtx, accessB.TenantID, itemB.ID)
 		return mErr
-	}); !errors.Is(err, store.ErrMismatchedTenantScope) {
+	}); !errors.Is(err, serviceopt.ErrMismatchedTenantScope) {
 		t.Fatalf("mismatched repo GetByID = %v, want ErrMismatchedTenantScope", err)
 	}
-	if err := scopedTx.WithinTenant(ctx, tenant.Access{TenantID: " ", ActorID: "u-a"}, func(context.Context) error {
+	if err := inTenant(ctx, scopedTx, tenant.Access{TenantID: " ", ActorID: "u-a"}, func(context.Context) error {
 		return nil
-	}); !errors.Is(err, store.ErrInvalidTenantScope) {
+	}); !errors.Is(err, serviceopt.ErrInvalidTenantScope) {
 		t.Fatalf("blank access WithinTenant = %v, want ErrInvalidTenantScope", err)
 	}
 
@@ -262,8 +263,8 @@ func TestV3_PostgreSQLTenantScopingRLSAndSingleConnectionReuse(t *testing.T) {
 	}
 
 	// 3. Direct SQL inside WithinTenant(accessA) cannot read, update, delete, or insert rows for tenantB!
-	err = scopedTx.WithinTenant(ctx, accessA, func(txCtx context.Context) error {
-		txHandle, sErr := store.ScopedTx(txCtx, singlePoolDB, accessA.TenantID)
+	err = inTenant(ctx, scopedTx, accessA, func(txCtx context.Context) error {
+		txHandle, _, sErr := store.Work(txCtx, singlePoolDB)
 		if sErr != nil {
 			return sErr
 		}
@@ -323,8 +324,8 @@ func TestV3_PostgreSQLTenantScopingRLSAndSingleConnectionReuse(t *testing.T) {
 	assertNoResidualTenantSetting("after rollback")
 
 	// Commit path on single-conn pool:
-	if err := scopedTx.WithinTenant(ctx, accessA, func(txCtx context.Context) error {
-		got, gErr := rlRepo.GetByID(txCtx, accessA.TenantID, itemA.ID)
+	if err := inTenant(ctx, scopedTx, accessA, func(txCtx context.Context) error {
+		got, gErr := rlRepo.GetReadingListItemByID(txCtx, accessA.TenantID, itemA.ID)
 		if gErr != nil || got.ID != itemA.ID {
 			t.Fatalf("scoped GetByID = (%+v, %v)", got, gErr)
 		}
@@ -336,8 +337,8 @@ func TestV3_PostgreSQLTenantScopingRLSAndSingleConnectionReuse(t *testing.T) {
 
 	// Cancellation mid-transaction on single-conn pool:
 	cancelCtx, cancel := context.WithCancel(ctx)
-	err = scopedTx.WithinTenant(cancelCtx, accessB, func(txCtx context.Context) error {
-		if _, gErr := rlRepo.GetByID(txCtx, accessB.TenantID, itemB.ID); gErr != nil {
+	err = inTenant(cancelCtx, scopedTx, accessB, func(txCtx context.Context) error {
+		if _, gErr := rlRepo.GetReadingListItemByID(txCtx, accessB.TenantID, itemB.ID); gErr != nil {
 			return gErr
 		}
 		cancel()

@@ -13,11 +13,11 @@ without importing GORM or the database platform.
 ```go
 type Service struct {
 	repo ports.XRepository
-	uow  ports.UnitOfWork
+	uow  *store.UnitOfWork
 	deps serviceopt.Deps
 }
 
-func NewService(repo ports.XRepository, uow ports.UnitOfWork, opts ...serviceopt.Option) ports.XService {
+func NewService(repo ports.XRepository, uow *store.UnitOfWork, opts ...serviceopt.Option) ports.XService {
 	return &Service{repo: repo, uow: uow, deps: serviceopt.Apply(opts...)}
 }
 ```
@@ -51,8 +51,7 @@ Assert that created records carry the injected ID and `CreatedAt`.
 
 ## Current adoption
 
-Adopted: tenant `Service`, reading_list `TenantService`, todo `TenantService`.
-Not yet: the core `UserService`/`TodoService`, journal, and in-memory
-reading_list services still call `time.Now()` and `rand.Text()` directly, and
-`UserService` logs with the global `slog`. Convert them the same way when they
-need deterministic tests.
+Adopted by every service: tenant `Service`, reading_list, todo, and journal
+`TenantService`, and the core `UserService` (which logs through
+`Deps.Logger`). Tenant scoping helpers (`BindTenant`, `RequireTenant`) live in
+the same package; see `store-transactor-harness.md`.

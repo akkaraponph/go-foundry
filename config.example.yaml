@@ -1,6 +1,24 @@
 http:
   addr: ":3000"
 
+runtime_mode: tenant   # the only mode; "legacy" was removed
+
+# PostgreSQL is required. Use a runtime role that is not the table owner, not a
+# superuser and not BYPASSRLS. Prefer APP_DATABASE_DSN over a file for secrets.
+database:
+  dsn: ""
+  max_open_conns: 25
+  max_idle_conns: 10
+  conn_max_lifetime: 5m
+  conn_max_idle_time: 1m
+
+# Bearer JWT verification. Prefer APP_JWT_SECRET (at least 32 bytes).
+jwt:
+  issuer: ""
+  audience: ""
+  secret: ""
+  ttl: 15m
+
 log:
   level: info        # debug, info, warn, error
   format: json       # json or console (stdout only; Loki always gets JSON)

@@ -42,7 +42,7 @@ func Slice[T any](items []T, page, pageSize int) []T {
 
 // SortedMapPage returns one page of the map's values ordered by key. The
 // result is empty, never nil, when the page holds no items. It reads m without
-// locking: call it inside the lock that guards m, such as store.Store.Read.
+// locking: call it inside the lock that guards m, such as the mutex or database transaction that owns it.
 func SortedMapPage[K cmp.Ordered, V any](m map[K]V, page, pageSize int) []V {
 	start, end := Bounds(len(m), page, pageSize)
 	if start == end {

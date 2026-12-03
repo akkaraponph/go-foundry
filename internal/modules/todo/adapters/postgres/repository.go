@@ -11,6 +11,7 @@ import (
 	"golang-hexagonal-base/internal/platform/database"
 	"golang-hexagonal-base/internal/platform/database/models"
 	"golang-hexagonal-base/internal/platform/database/store"
+	"golang-hexagonal-base/internal/shared/serviceopt"
 	"gorm.io/gorm"
 )
 
@@ -18,17 +19,34 @@ var _ ports.TenantTodoRepository = (*TodoRepositoryImpl)(nil)
 
 // TodoRepositoryImpl persists workspace-scoped todos in PostgreSQL.
 type TodoRepositoryImpl struct {
-	uow *store.TenantUnitOfWork
+	uow *store.UnitOfWork
 }
 
 // NewRepository constructs a PostgreSQL todo repository bound to uow's database
-// handle, so it always joins the transaction uow.WithinTenant opened.
-func NewRepository(uow *store.TenantUnitOfWork) ports.TenantTodoRepository {
+// handle, so it always joins the transaction uow.UnitOfWork opened.
+func NewRepository(uow *store.UnitOfWork) ports.TenantTodoRepository {
 	return &TodoRepositoryImpl{uow: uow}
 }
 
-func (r *TodoRepositoryImpl) Create(ctx context.Context, tenantID tenant.TenantID, todo coredomain.Todo) error {
-	tx, err := store.ScopedTx(ctx, r.uow.DB(), tenantID)
+// work returns the handle of the open transaction bound to tenantID. It fails
+// closed: outside a transaction, or in one bound to another tenant, it never
+// falls back to the unscoped root connection.
+func (r *TodoRepositoryImpl) work(ctx context.Context, tenantID tenant.TenantID) (*gorm.DB, error) {
+	tx, inTx, err := store.Work(ctx, r.uow.DB())
+	if err != nil {
+		return nil, err
+	}
+	if !inTx {
+		return nil, serviceopt.ErrMissingTenantScope
+	}
+	if err := serviceopt.RequireTenant(ctx, r.uow.DB(), tenantID); err != nil {
+		return nil, err
+	}
+	return tx, nil
+}
+
+func (r *TodoRepositoryImpl) CreateTodo(ctx context.Context, tenantID tenant.TenantID, todo coredomain.Todo) error {
+	tx, err := r.work(ctx, tenantID)
 	if err != nil {
 		return err
 	}
@@ -47,8 +65,8 @@ func (r *TodoRepositoryImpl) Create(ctx context.Context, tenantID tenant.TenantI
 	return nil
 }
 
-func (r *TodoRepositoryImpl) GetByID(ctx context.Context, tenantID tenant.TenantID, id string) (coredomain.Todo, error) {
-	tx, err := store.ScopedTx(ctx, r.uow.DB(), tenantID)
+func (r *TodoRepositoryImpl) GetTodoByID(ctx context.Context, tenantID tenant.TenantID, id string) (coredomain.Todo, error) {
+	tx, err := r.work(ctx, tenantID)
 	if err != nil {
 		return coredomain.Todo{}, err
 	}
@@ -65,8 +83,8 @@ func (r *TodoRepositoryImpl) GetByID(ctx context.Context, tenantID tenant.Tenant
 	return toDomainTodo(row), nil
 }
 
-func (r *TodoRepositoryImpl) List(ctx context.Context, tenantID tenant.TenantID, page, pageSize int) ([]coredomain.Todo, error) {
-	tx, err := store.ScopedTx(ctx, r.uow.DB(), tenantID)
+func (r *TodoRepositoryImpl) ListTodos(ctx context.Context, tenantID tenant.TenantID, page, pageSize int) ([]coredomain.Todo, error) {
+	tx, err := r.work(ctx, tenantID)
 	if err != nil {
 		return nil, err
 	}
@@ -88,8 +106,8 @@ func (r *TodoRepositoryImpl) List(ctx context.Context, tenantID tenant.TenantID,
 	return todos, nil
 }
 
-func (r *TodoRepositoryImpl) Count(ctx context.Context, tenantID tenant.TenantID) (int, error) {
-	tx, err := store.ScopedTx(ctx, r.uow.DB(), tenantID)
+func (r *TodoRepositoryImpl) CountTodos(ctx context.Context, tenantID tenant.TenantID) (int, error) {
+	tx, err := r.work(ctx, tenantID)
 	if err != nil {
 		return 0, err
 	}
@@ -102,8 +120,8 @@ func (r *TodoRepositoryImpl) Count(ctx context.Context, tenantID tenant.TenantID
 	return int(count), nil
 }
 
-func (r *TodoRepositoryImpl) Update(ctx context.Context, tenantID tenant.TenantID, todo coredomain.Todo) error {
-	tx, err := store.ScopedTx(ctx, r.uow.DB(), tenantID)
+func (r *TodoRepositoryImpl) UpdateTodo(ctx context.Context, tenantID tenant.TenantID, todo coredomain.Todo) error {
+	tx, err := r.work(ctx, tenantID)
 	if err != nil {
 		return err
 	}
@@ -123,8 +141,8 @@ func (r *TodoRepositoryImpl) Update(ctx context.Context, tenantID tenant.TenantI
 	return nil
 }
 
-func (r *TodoRepositoryImpl) Delete(ctx context.Context, tenantID tenant.TenantID, id string) error {
-	tx, err := store.ScopedTx(ctx, r.uow.DB(), tenantID)
+func (r *TodoRepositoryImpl) DeleteTodo(ctx context.Context, tenantID tenant.TenantID, id string) error {
+	tx, err := r.work(ctx, tenantID)
 	if err != nil {
 		return err
 	}

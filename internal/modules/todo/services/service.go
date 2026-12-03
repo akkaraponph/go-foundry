@@ -10,10 +10,10 @@ import (
 	coreports "golang-hexagonal-base/internal/modules/core/ports"
 	tenant "golang-hexagonal-base/internal/modules/tenant/domain"
 	"golang-hexagonal-base/internal/modules/todo/ports"
+	"golang-hexagonal-base/internal/platform/database/store"
 	apperrors "golang-hexagonal-base/internal/shared/errors"
 	"golang-hexagonal-base/internal/shared/pagination"
 	"golang-hexagonal-base/internal/shared/serviceopt"
-	"golang-hexagonal-base/internal/shared/transaction"
 )
 
 var (
@@ -27,13 +27,13 @@ var _ ports.TenantTodoService = (*TenantService)(nil)
 // TenantService implements workspace-isolated todo use cases.
 type TenantService struct {
 	auth ports.Authorizer
-	uow  ports.TenantUnitOfWork
+	uow  *store.UnitOfWork
 	deps serviceopt.Deps
 	repo ports.TenantTodoRepository
 }
 
 // NewTenantService constructs a tenant-scoped todo service.
-func NewTenantService(auth ports.Authorizer, uow ports.TenantUnitOfWork, repo ports.TenantTodoRepository, opts ...serviceopt.Option) ports.TenantTodoService {
+func NewTenantService(auth ports.Authorizer, uow *store.UnitOfWork, repo ports.TenantTodoRepository, opts ...serviceopt.Option) ports.TenantTodoService {
 	return &TenantService{
 		auth: auth,
 		uow:  uow,
@@ -54,12 +54,21 @@ func (s *TenantService) Create(ctx context.Context, actor tenant.UserID, tenantI
 	if err != nil {
 		return mo.Err[coredomain.Todo](mapTodoError(err))
 	}
-	return mo.TupleToResult(transaction.DoTenant(ctx, s.uow, access, func(txCtx context.Context) (coredomain.Todo, error) {
-		if err := s.repo.Create(txCtx, access.TenantID, record); err != nil {
-			return coredomain.Todo{}, mapTodoError(err)
+	var out coredomain.Todo
+	if err := s.uow.UnitOfWork(ctx, func(txCtx context.Context) error {
+		txCtx, err := serviceopt.BindTenant(txCtx, s.uow, access)
+		if err != nil {
+			return err
 		}
-		return record, nil
-	}))
+		if err := s.repo.CreateTodo(txCtx, access.TenantID, record); err != nil {
+			return mapTodoError(err)
+		}
+		out = record
+		return nil
+	}); err != nil {
+		return mo.Err[coredomain.Todo](err)
+	}
+	return mo.Ok(out)
 }
 
 func (s *TenantService) GetByID(ctx context.Context, actor tenant.UserID, tenantID tenant.TenantID, id string) mo.Result[coredomain.Todo] {
@@ -74,10 +83,22 @@ func (s *TenantService) GetByID(ctx context.Context, actor tenant.UserID, tenant
 	if id == "" {
 		return mo.Err[coredomain.Todo](errInvalidID)
 	}
-	return mo.TupleToResult(transaction.DoTenant(ctx, s.uow, access, func(txCtx context.Context) (coredomain.Todo, error) {
-		todo, err := s.repo.GetByID(txCtx, access.TenantID, id)
-		return todo, mapTodoError(err)
-	}))
+	var out coredomain.Todo
+	if err := s.uow.UnitOfWork(ctx, func(txCtx context.Context) error {
+		txCtx, err := serviceopt.BindTenant(txCtx, s.uow, access)
+		if err != nil {
+			return err
+		}
+		todo, err := s.repo.GetTodoByID(txCtx, access.TenantID, id)
+		if err := mapTodoError(err); err != nil {
+			return err
+		}
+		out = todo
+		return nil
+	}); err != nil {
+		return mo.Err[coredomain.Todo](err)
+	}
+	return mo.Ok(out)
 }
 
 func (s *TenantService) List(ctx context.Context, actor tenant.UserID, tenantID tenant.TenantID, page, pageSize int) mo.Result[ports.TodoPage] {
@@ -89,17 +110,26 @@ func (s *TenantService) List(ctx context.Context, actor tenant.UserID, tenantID 
 		return mo.Err[ports.TodoPage](err)
 	}
 	page, pageSize = pagination.Normalize(page, pageSize)
-	return mo.TupleToResult(transaction.DoTenant(ctx, s.uow, access, func(txCtx context.Context) (ports.TodoPage, error) {
-		items, err := s.repo.List(txCtx, access.TenantID, page, pageSize)
+	var out ports.TodoPage
+	if err := s.uow.UnitOfWork(ctx, func(txCtx context.Context) error {
+		txCtx, err := serviceopt.BindTenant(txCtx, s.uow, access)
 		if err != nil {
-			return ports.TodoPage{}, mapTodoError(err)
+			return err
 		}
-		count, err := s.repo.Count(txCtx, access.TenantID)
+		items, err := s.repo.ListTodos(txCtx, access.TenantID, page, pageSize)
 		if err != nil {
-			return ports.TodoPage{}, mapTodoError(err)
+			return mapTodoError(err)
 		}
-		return ports.TodoPage{Items: items, Count: count}, nil
-	}))
+		count, err := s.repo.CountTodos(txCtx, access.TenantID)
+		if err != nil {
+			return mapTodoError(err)
+		}
+		out = ports.TodoPage{Items: items, Count: count}
+		return nil
+	}); err != nil {
+		return mo.Err[ports.TodoPage](err)
+	}
+	return mo.Ok(out)
 }
 
 func (s *TenantService) Update(ctx context.Context, actor tenant.UserID, tenantID tenant.TenantID, id string, input ports.TodoInput) mo.Result[coredomain.Todo] {
@@ -114,20 +144,29 @@ func (s *TenantService) Update(ctx context.Context, actor tenant.UserID, tenantI
 	if id == "" {
 		return mo.Err[coredomain.Todo](errInvalidID)
 	}
-	return mo.TupleToResult(transaction.DoTenant(ctx, s.uow, access, func(txCtx context.Context) (coredomain.Todo, error) {
-		existing, err := s.repo.GetByID(txCtx, access.TenantID, id)
+	var out coredomain.Todo
+	if err := s.uow.UnitOfWork(ctx, func(txCtx context.Context) error {
+		txCtx, err := serviceopt.BindTenant(txCtx, s.uow, access)
 		if err != nil {
-			return coredomain.Todo{}, mapTodoError(err)
+			return err
+		}
+		existing, err := s.repo.GetTodoByID(txCtx, access.TenantID, id)
+		if err != nil {
+			return mapTodoError(err)
 		}
 		updated, err := coredomain.NewTodo(existing.ID, input.Title, input.Description, input.Completed, existing.CreatedAt)
 		if err != nil {
-			return coredomain.Todo{}, mapTodoError(err)
+			return mapTodoError(err)
 		}
-		if err := s.repo.Update(txCtx, access.TenantID, updated); err != nil {
-			return coredomain.Todo{}, mapTodoError(err)
+		if err := s.repo.UpdateTodo(txCtx, access.TenantID, updated); err != nil {
+			return mapTodoError(err)
 		}
-		return updated, nil
-	}))
+		out = updated
+		return nil
+	}); err != nil {
+		return mo.Err[coredomain.Todo](err)
+	}
+	return mo.Ok(out)
 }
 
 func (s *TenantService) Delete(ctx context.Context, actor tenant.UserID, tenantID tenant.TenantID, id string) mo.Result[struct{}] {
@@ -142,12 +181,19 @@ func (s *TenantService) Delete(ctx context.Context, actor tenant.UserID, tenantI
 	if id == "" {
 		return mo.Err[struct{}](errInvalidID)
 	}
-	return mo.TupleToResult(transaction.DoTenant(ctx, s.uow, access, func(txCtx context.Context) (struct{}, error) {
-		if err := s.repo.Delete(txCtx, access.TenantID, id); err != nil {
-			return struct{}{}, mapTodoError(err)
+	if err := s.uow.UnitOfWork(ctx, func(txCtx context.Context) error {
+		txCtx, err := serviceopt.BindTenant(txCtx, s.uow, access)
+		if err != nil {
+			return err
 		}
-		return struct{}{}, nil
-	}))
+		if err := s.repo.DeleteTodo(txCtx, access.TenantID, id); err != nil {
+			return mapTodoError(err)
+		}
+		return nil
+	}); err != nil {
+		return mo.Err[struct{}](err)
+	}
+	return mo.Ok(struct{}{})
 }
 
 func mapTodoError(err error) error {

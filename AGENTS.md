@@ -3,24 +3,23 @@
 ## Project state
 
 This repository is a Go 1.27 modular monolith using Hexagonal Architecture
-(Ports and Adapters). It provides:
+(Ports and Adapters), backed by PostgreSQL. It provides:
 
-- A runnable Fiber v3 HTTP API in `cmd/api` (`bootstrap.BuildAPI`) with two
-  runtime modes (`APP_RUNTIME_MODE`):
-  - `legacy` (default, `bootstrap.NewAPI`): serves `/healthz`, `/users`,
-    `/journal-entries`, and `/reading-list-items` with in-memory persistence and
-    synchronous `user.created.v1` event dispatch.
-  - `tenant` (`bootstrap.NewTenantAPI`): requires PostgreSQL schema/RLS
-    readiness and bearer JWT configuration, serves `/healthz` and `/readyz`,
-    and mounts authenticated `/workspaces` multi-tenant endpoints while omitting
-    unscoped legacy routes.
-- An in-process Go service bundle in `internal/adapters/bootstrap.NewApp`
-  exposing `Todo`, `Journal`, and `ReadingList` on a shared in-memory
-  `store.Store` transactor.
+- A runnable Fiber v3 HTTP API in `cmd/api` (`bootstrap.BuildAPI` ->
+  `bootstrap.NewTenantAPI`). `tenant` is the only runtime mode
+  (`APP_RUNTIME_MODE`): it requires PostgreSQL schema/RLS readiness and bearer
+  JWT configuration, serves `/healthz` and `/readyz`, and mounts authenticated
+  `/workspaces` endpoints, including workspace-scoped todos, journal entries,
+  and reading list items. The old in-memory `legacy` mode and its unscoped
+  routes were removed; configuring it is a startup error.
+- An in-process Go service bundle, `bootstrap.NewApp(ctx, cfg, logger)`
+  (`(*App, error)`, `Close()`), exposing `Workspaces`, `Users`, `Todo`,
+  `Journal`, and `ReadingList` on one shared `*store.UnitOfWork`. Both entry
+  points are built from the same `runtime` (`internal/adapters/bootstrap/runtime.go`).
 - PostgreSQL/GORM persistence infrastructure (`internal/platform/database`),
   two-step schema migrations (`auto` + Goose SQL), workspace multi-tenancy and
   RBAC control-plane services (`internal/modules/tenant`), and tenant-scoped
-  Row-Level Security (RLS) repositories (`internal/modules/reading_list/adapters/postgres`),
+  Row-Level Security (RLS) repositories for Todo, Journal and Reading List,
   exercised by unit and `//go:build integration` tests.
 
 Inspect the working tree before implementing a task so edits match current
@@ -29,28 +28,32 @@ files rather than assumptions:
 ```text
 cmd/api/                          HTTP server entry point
 cmd/tools/                        local Docker Compose stacks (PostgreSQL, Loki/Alloy/Grafana, Redpanda)
-internal/adapters/bootstrap/      dependency construction (BuildAPI, NewAPI, NewTenantAPI, NewApp) and modules/
-internal/adapters/http/           user HTTP handlers/routes (+ handlers/dto) and tenanthttp/ (correlation ID, bearer JWT, strict JSON)
-internal/adapters/repositories/   in-memory UserRepository, modules/todo/, and shared store/ transactor
+internal/adapters/bootstrap/      dependency construction (BuildAPI, NewTenantAPI, NewApp, shared runtime)
+internal/adapters/http/           tenanthttp/ (correlation ID, bearer JWT, strict JSON, pagination)
 internal/adapters/events/         user.created.v1 publisher and structured-log observer
 internal/modules/core/domain/     User and Todo entities, validation, and domain/events/
-internal/modules/core/ports/      User, Todo, and UnitOfWork inbound and outbound ports
-internal/modules/core/services/   User and Todo use cases returning mo.Result[T]
-internal/modules/journal/         self-contained module: domain, ports, services, adapters/{repositories,handlers}
-internal/modules/reading_list/    self-contained module: domain, ports, services, adapters/{repositories,postgres,handlers}
+internal/modules/core/ports/      User ports and todo input/error contracts
+internal/modules/core/services/   UserService (unit of work + post-commit event)
+internal/modules/core/adapters/   postgres/ user repository
+internal/modules/journal/         workspace-scoped module: domain, ports, services, adapters/{postgres,handlers}
+internal/modules/reading_list/    workspace-scoped module: domain, ports, services, adapters/{postgres,handlers}
+internal/modules/todo/            workspace-scoped module: ports, services, adapters/{postgres,handlers}
 internal/modules/tenant/          workspace multi-tenancy & RBAC: domain, ports, services, adapters/{repository,handlers}
-internal/platform/database/       GORM pool, ClassifyError, store/ (in-memory Store + PostgreSQL WithinTx/WithinTenant transactors), models/, and migrations/ (auto/ + migrators/sql/)
+internal/platform/database/       GORM pool, ClassifyError, store/ (PostgreSQL UnitOfWork and Work), models/, and migrations/ (auto/ + migrators/sql/)
 internal/platform/eventbus/       synchronous in-process publish/subscribe bus
 internal/platform/httpresponse/   JSON response envelope, MapSlice/PageMapped list helpers, and apperrors-to-HTTP status mapping
 internal/platform/logging/        zap-backed slog logger and optional batched Grafana Loki sink
-internal/shared/                  configs/ (Viper + .env), errors/, helpers/, pagination/, serviceopt/ (WithClock, WithIDGenerator, WithLogger), transaction/ (Do, DoTenant)
+internal/shared/                  configs/ (Viper + .env), errors/, helpers/, pagination/, serviceopt/ (WithClock, WithIDGenerator, WithLogger, BindTenant, RequireTenant)
 pkg/                              reusable standalone packages (argon2id/, jwt/)
 docs/                             tracked developer, architecture, and HTTP API documentation
 tests/integration/                PostgreSQL + RLS integration tests (-tags=integration)
 ```
 
 Create only the directories and files needed for the current task. Keep the
-domain and application layers independent of Fiber, GORM, and HTTP concerns.
+domain layer independent of Fiber, GORM, and HTTP concerns, and application
+services independent of Fiber and HTTP. Services hold the concrete
+transactor from `internal/platform/database/store` (see the transaction
+sections below) but never call GORM directly.
 Keep handlers thin, define interfaces where they are consumed, name port
 methods explicitly by domain resource (such as `CreateUser`, `CreateTodo`,
 `CreateJournalEntry`, `CreateReadingListItem`), and wire dependencies
@@ -65,7 +68,7 @@ the task before editing:
 | --- | --- |
 | HTTP handlers, routes, middleware, DTOs, Fiber behavior | `ai-context/fiberv3-harness.md` |
 | PostgreSQL, GORM, queries, migrations, DB performance | `ai-context/gorm-harness.md` |
-| In-memory repositories, `WithinTx`, the shared `store` transactor | `ai-context/store-transactor-harness.md` |
+| `UnitOfWork`, `store.Work`, tenant scoping (`serviceopt.BindTenant`), transactions in services and repositories | `ai-context/store-transactor-harness.md` |
 | The current `user.created.v1` event, its publisher port and observer | `ai-context/internal-eventbus-harness.md` |
 | The in-process event bus (`internal/platform/eventbus`; harness examples use `pkg/eventbus`) | `ai-context/inmemory-eventbus-harness.md` |
 | Event design in general: delivery guarantees, outbox, broker choice | `ai-context/eda-harness.md` |
@@ -126,68 +129,47 @@ the task before editing:
 6. Avoid new dependencies, infrastructure, abstractions, and unrelated
    refactors unless the task requires them.
 
-## In-memory store and transactions
-
-The in-memory repositories share state across requests, so these rules prevent
-data races and lost updates. Details are in
-`ai-context/store-transactor-harness.md`.
-
-1. Application code and services use only `ports.UnitOfWork.WithinTx`.
-   `store.Store.Read`, `Store.Write`, and `Tx.Undo` are for repository
-   implementations only.
-2. A repository touches its maps only inside `Store.Read` (reads) or
-   `Store.Write` (mutations). Keep a check and the write it guards, such as a
-   uniqueness check and the insert, in the same `Write` callback. Register an
-   inverse with `tx.Undo` immediately after each mutation.
-3. Each repository call is atomic on its own; the gap between two calls is
-   not. When a write depends on an earlier read (read-modify-write, check then
-   create), run both inside one `WithinTx`.
-4. Inside `WithinTx`, pass the callback's context to every call. A call made
-   with the parent context runs outside the transaction and deadlocks waiting
-   for its lock. Do not nest `WithinTx`, start goroutines, or do external I/O
-   in the callback; publish events after it commits.
-5. Only repositories built on the same `store.Store` join one transaction. In
-   `NewAPI`, `Journal` and `ReadingList` share one store while `UserRepository`
-   has its own store; in `NewApp`, `Todo`, `Journal`, and `ReadingList` share
-   one store.
-6. Store and return values, not pointers or shared slices and maps, so callers
-   cannot mutate repository state outside the lock.
-7. These locks cover one process and are not durable. Multiple instances or a
-   database need database transactions and constraints instead.
-8. Run `go test -race` for any change to a repository or the store, and add a
-   concurrent test when changing locking or check-then-write logic.
-
 ## PostgreSQL transactions, migrations, and tenant isolation
 
-Details live in `ai-context/gorm-harness.md` and
+`*store.UnitOfWork` is the single transaction standard; there is no in-memory
+store, no process-local lock, and no `Tx.Undo`. Details live in
+`ai-context/store-transactor-harness.md`, `ai-context/gorm-harness.md`, and
 `internal/platform/database/migrations/README.md`.
 
-1. Layering: a service owns the transaction boundary through a port
-   (`ports.UnitOfWork.WithinTx` for control-plane data,
-   `ports.TenantUnitOfWork.WithinTenant` for tenant-scoped data, usually via
-   `transaction.Do` / `transaction.DoTenant`) and runs every repository call of
-   one use case inside that callback with the callback's `txCtx`. Services
-   depend on the port and never import `internal/platform/database/store`.
-   A PostgreSQL repository holds only its unit of work (`uow`) and never a
-   separate `*gorm.DB`, so its handle always matches the transaction's.
-2. Control-plane PostgreSQL repositories (`internal/modules/tenant/adapters/repository`)
-   hold a `*store.UnitOfWork` and resolve connections with
-   `store.Work(ctx, r.uow.DB())`. Outside a callback `Work` returns a plain
-   connection; write methods require `inTx` and return `store.ErrMissingControlTx`.
-3. Tenant-scoped PostgreSQL repositories (`internal/modules/reading_list/adapters/postgres`,
-   `internal/modules/todo/adapters/postgres`) hold a `*store.TenantUnitOfWork`
-   and require an active `WithinTenant(ctx, access, fn)` transaction, which
-   binds transaction-local `app.tenant_id` via `set_config`. They obtain their
-   `*gorm.DB` handle via `store.ScopedTx(ctx, r.uow.DB(), tenantID)`, which never
-   falls back to the root connection (`store.ErrMissingTenantScope`), while still
-   filtering by `tenant_id` in queries (defense in depth with RLS). Neither
-   `WithinTx` nor `WithinTenant` allows nested transactions; do not start
-   goroutines or do external I/O in the callback.
-4. Schema changes run in two steps via `migrations.Run(ctx, db)` under a single
+1. Layering: a service owns the transaction boundary by holding the concrete
+   `*store.UnitOfWork` and calling `uow.UnitOfWork(ctx, func(txCtx) error {...})`
+   directly, with a result variable assigned only on success. It runs every
+   repository call of one use case inside that callback with the callback's
+   `txCtx`. Services never call GORM or `store.Work`. Because the transactor
+   wraps a live `*gorm.DB`, services are verified by the `tests/integration`
+   suite rather than fake unit tests. A PostgreSQL repository holds only its
+   unit of work (`uow`), never a separate `*gorm.DB`, so its handle always
+   matches the transaction's.
+2. Repositories resolve their connection with `store.Work(ctx, r.uow.DB())` and
+   check the returned `inTx`: writes and every tenant-scoped operation require
+   a transaction and fail closed (`store.ErrMissingControlTx`,
+   `serviceopt.ErrMissingTenantScope`) instead of using the root connection.
+3. Tenant-scoped use cases (Todo, Journal, Reading List) authorize first with
+   `Authorizer.Require`, then open the unit of work and call
+   `serviceopt.BindTenant(txCtx, s.uow, access)` as its first step. It binds
+   transaction-local `app.tenant_id` via `set_config` inside the service's
+   transaction (it never opens a nested one) and returns the context to pass on.
+   Tenant repositories call `serviceopt.RequireTenant(ctx, r.uow.DB(), tenantID)`
+   and still filter every query by `tenant_id` (defense in depth with RLS).
+4. `UnitOfWork` rejects nesting, rolls back on error, panic and cancellation,
+   and returns commit errors. Do not start goroutines or do external I/O in the
+   callback; publish events after it commits, and never turn a committed write
+   into a failure because publication failed.
+5. Read-modify-write needs database concurrency control: conditional updates
+   (`WHERE tenant_id = ? AND id = ?` with a `RowsAffected` check), row locks
+   (`SELECT ... FOR UPDATE`), and unique constraints. A process mutex is not a
+   substitute across instances. Test concurrent sessions.
+6. Schema changes run in two steps via `migrations.Run(ctx, db)` under a single
    PostgreSQL advisory lock: GORM `AutoMigrate` (`migrations/auto`) for additive
    model tables/columns/indexes, followed by Goose SQL files
    (`migrations/migrators/sql`) for constraints, backfills, and RLS policies.
-   Never create a model table in a Goose SQL file.
+   Never create a model table in a Goose SQL file, and never auto-migrate at
+   API startup; startup only verifies readiness.
 
 ## Verification and reporting
 

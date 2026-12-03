@@ -6,17 +6,6 @@ import (
 	domain "golang-hexagonal-base/internal/modules/tenant/domain"
 )
 
-// TenantUnitOfWork runs a callback inside a PostgreSQL transaction bound to access.
-type TenantUnitOfWork interface {
-	WithinTenant(ctx context.Context, access Access, fn func(context.Context) error) error
-}
-
-// UnitOfWork runs control-plane operations atomically. Pass the context given
-// to fn to every repository call that must join the transaction.
-type UnitOfWork interface {
-	WithinTx(ctx context.Context, fn func(ctx context.Context) error) error
-}
-
 // Repository persists and queries control-plane workspaces and memberships.
 type TenantRepository interface {
 	UserExists(ctx context.Context, userID UserID) (bool, error)

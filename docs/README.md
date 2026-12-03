@@ -1,14 +1,20 @@
 # Backend developer guide
 
-This Go modular monolith runs a Fiber v3 HTTP API (`cmd/api`) supporting two runtime modes: `legacy` (default, serving users, journal entries, and reading list items backed by in-memory repositories) and `tenant` (`APP_RUNTIME_MODE=tenant`, serving PostgreSQL-backed, bearer-JWT-authenticated `/workspaces` endpoints with Row-Level Security readiness checks). It also exposes Todo, Journal, and Reading List Go ports through `bootstrap.NewApp()`.
+This Go modular monolith runs a Fiber v3 HTTP API (`cmd/api`) backed by PostgreSQL. It has one runtime mode: bearer-JWT-authenticated, workspace-scoped endpoints (`/workspaces/...` for membership, todos, journal entries, and reading list items) protected by Row-Level Security, plus the `/healthz` and `/readyz` probes. The earlier in-memory `legacy` mode was removed. The same services are available to Go callers through `bootstrap.NewApp(ctx, cfg, logger)`.
 
 ## Run locally
 
-From the repository root, use Go 1.27.4 or a newer compatible toolchain. Declared dependencies (`fiber/v3`, `samber/mo`, `viper`, `zap`, `gorm`, `goose/v3`, `jwt/v5`, `x/crypto`) live in [go.mod](../go.mod). The HTTP server starts without external services:
+From the repository root, use Go 1.27.4 or a newer compatible toolchain. Declared dependencies (`fiber/v3`, `samber/mo`, `viper`, `zap`, `gorm`, `goose/v3`, `jwt/v5`, `x/crypto`) live in [go.mod](../go.mod). The server needs PostgreSQL 18 or newer (the integration suite targets 19) and JWT settings; configuration is validated at startup.
+
+1. Start PostgreSQL ([cmd/tools/README.md](../cmd/tools/README.md)) and create two roles: a schema-owning **migrator** and a **runtime** role that is not the owner, not a superuser, and not `BYPASSRLS`, with `SELECT, INSERT, UPDATE, DELETE` on the tables.
+2. Apply the schema as a separate deployment step: call [`migrations.Run`](../internal/platform/database/migrations/README.md) with the migrator connection. The server never migrates the schema itself, and the repository has no migration command yet.
+3. Set `APP_DATABASE_DSN` (runtime role), `APP_JWT_ISSUER`, `APP_JWT_AUDIENCE`, and `APP_JWT_SECRET` (at least 32 bytes) in `.env` or the environment, then run:
 
 ```sh
 go run ./cmd/api
 ```
+
+Startup stops with a descriptive error if the configuration is invalid, PostgreSQL is unreachable, the tenant schema or its RLS policies are missing, or the runtime role could bypass RLS. Users are global rows with no HTTP endpoint; insert them out of band (or call `bootstrap.NewApp(...).Users.CreateUser`) before issuing tokens whose subject is their ID.
 
 In another terminal, check that the server is responding on the default `:3000` address:
 
@@ -48,8 +54,8 @@ Press Ctrl+C to stop the server. The [API entry point](../cmd/api/main.go) handl
 
 ## Work with the project
 
-- [HTTP API](http-api.md) covers requests, responses, validation, pagination, rate limits, and examples for `/healthz`, `/users`, `/journal-entries`, and `/reading-list-items`.
-- [Architecture and Go services](architecture.md) maps runtime entry points, module boundaries, port contracts, in-memory transactions, PostgreSQL + RLS multi-tenancy, and the `user.created.v1` event.
+- [HTTP API](http-api.md) covers requests, responses, validation, pagination, rate limits, and examples for `/healthz`, `/workspaces`, and the workspace-scoped todo, journal, and reading list routes.
+- [Architecture and Go services](architecture.md) maps runtime entry points, module boundaries, port contracts, the single PostgreSQL `UnitOfWork` transaction standard, RLS multi-tenancy, and the `user.created.v1` event.
 - [Database migrations](../internal/platform/database/migrations/README.md) explains the two-step GORM `AutoMigrate` + Goose SQL workflow.
 - [Local infrastructure tools](../cmd/tools/README.md) documents the localhost Docker Compose stacks.
 - [Repository instructions](../AGENTS.md) describe working conventions and task-specific engineering harnesses in `ai-context/`.
@@ -65,9 +71,9 @@ go test -count=1 ./...
 go test -race -count=1 ./...
 ```
 
-The [HTTP tests](../internal/adapters/bootstrap/api_test.go) and module handler tests ([journal](../internal/modules/journal/adapters/handlers/handler_test.go), [reading list](../internal/modules/reading_list/adapters/handlers/handler_test.go)) exercise registered routes through Fiber. The [service lifecycle tests](../internal/adapters/bootstrap/app_test.go) call Todo, Journal, and Reading List through their Go ports, and the [repository transaction test](../internal/adapters/repositories/transaction_test.go) exercises commit and rollback across shared in-memory stores.
+The [bootstrap tests](../internal/adapters/bootstrap/tenant_api_test.go) cover the HTTP shell that needs no database (security headers, rate limits, error handling, startup validation). Everything that touches PostgreSQL is verified in [`tests/integration`](../tests/integration) against a real server: the [unit of work](../tests/integration/unit_of_work_test.go), [tenant scoping and RLS](../tests/integration/tenant_scope_test.go), the [resource services](../tests/integration/tenant_resources_test.go) including concurrent updates, the [user service](../tests/integration/user_service_test.go) (case-insensitive uniqueness under concurrency and post-commit events), and [`NewApp` plus the HTTP routes](../tests/integration/app_test.go).
 
-To run the PostgreSQL migration, workspace lifecycle, and RLS isolation integration tests against a running PostgreSQL instance:
+To run the PostgreSQL integration tests against a running PostgreSQL 19 instance (the local Compose stack uses PostgreSQL 18, so point the DSN at a separate PostgreSQL 19 instance; the suite creates and drops its own databases and roles, so the DSN needs `CREATEDB` and `CREATEROLE`):
 
 ```sh
 TEST_DATABASE_ADMIN_DSN="postgres://hexagonal:<password>@127.0.0.1:5432/hexagonal?sslmode=disable" \

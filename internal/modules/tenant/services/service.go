@@ -3,14 +3,15 @@ package services
 import (
 	"context"
 
-	"github.com/samber/mo"
 	domain "golang-hexagonal-base/internal/modules/tenant/domain"
 	"golang-hexagonal-base/internal/modules/tenant/ports"
+	"golang-hexagonal-base/internal/platform/database/store"
 	apperrors "golang-hexagonal-base/internal/shared/errors"
 	"golang-hexagonal-base/internal/shared/helpers"
 	"golang-hexagonal-base/internal/shared/pagination"
 	"golang-hexagonal-base/internal/shared/serviceopt"
-	"golang-hexagonal-base/internal/shared/transaction"
+
+	"github.com/samber/mo"
 )
 
 // ServiceOption customizes optional Service dependencies for deterministic tests.
@@ -29,12 +30,12 @@ var _ ports.WorkspaceService = (*Service)(nil)
 // Service implements workspace authorization, discovery, and membership lifecycle rules.
 type Service struct {
 	repo ports.TenantRepository
-	uow  ports.UnitOfWork
+	uow  *store.UnitOfWork
 	deps serviceopt.Deps
 }
 
 // NewService constructs a tenant application service.
-func NewService(repo ports.TenantRepository, uow ports.UnitOfWork, opts ...ServiceOption) ports.WorkspaceService {
+func NewTenantService(repo ports.TenantRepository, uow *store.UnitOfWork, opts ...ServiceOption) ports.WorkspaceService {
 	s := &Service{
 		repo: repo,
 		uow:  uow,
@@ -156,12 +157,17 @@ func (s *Service) CreateWorkspace(ctx context.Context, actor ports.UserID, name 
 		Status:    domain.StatusActive,
 		CreatedAt: now,
 	}
-	return mo.TupleToResult(transaction.Do(ctx, s.uow, func(txCtx context.Context) (domain.WorkspaceMembership, error) {
+	var out domain.WorkspaceMembership
+	if err := s.uow.UnitOfWork(ctx, func(txCtx context.Context) error {
 		if err := s.repo.CreateWorkspace(txCtx, ws, owner); err != nil {
-			return domain.WorkspaceMembership{}, err
+			return err
 		}
-		return domain.WorkspaceMembership{Workspace: ws, Role: domain.RoleOwner}, nil
-	}))
+		out = domain.WorkspaceMembership{Workspace: ws, Role: domain.RoleOwner}
+		return nil
+	}); err != nil {
+		return mo.Err[domain.WorkspaceMembership](err)
+	}
+	return mo.Ok(out)
 }
 
 // ListWorkspaces returns the caller's active workspaces and role in each.
@@ -178,17 +184,22 @@ func (s *Service) ListWorkspaces(ctx context.Context, actor ports.UserID, page, 
 		return mo.Err[ports.WorkspaceListPage](err)
 	}
 	page, pageSize = pagination.Normalize(page, pageSize)
-	return mo.TupleToResult(transaction.Do(ctx, s.uow, func(txCtx context.Context) (ports.WorkspaceListPage, error) {
+	var out ports.WorkspaceListPage
+	if err := s.uow.UnitOfWork(ctx, func(txCtx context.Context) error {
 		items, err := s.repo.ListCallerWorkspaces(txCtx, parsedActor, page, pageSize)
 		if err != nil {
-			return ports.WorkspaceListPage{}, err
+			return err
 		}
 		count, err := s.repo.CountCallerWorkspaces(txCtx, parsedActor)
 		if err != nil {
-			return ports.WorkspaceListPage{}, err
+			return err
 		}
-		return ports.WorkspaceListPage{Items: items, Count: count}, nil
-	}))
+		out = ports.WorkspaceListPage{Items: items, Count: count}
+		return nil
+	}); err != nil {
+		return mo.Err[ports.WorkspaceListPage](err)
+	}
+	return mo.Ok(out)
 }
 
 // ListMembers returns active members and roles for an active workspace member.
@@ -201,20 +212,25 @@ func (s *Service) ListMembers(ctx context.Context, actor ports.UserID, tenantID 
 		return mo.Err[ports.MemberListPage](err)
 	}
 	page, pageSize = pagination.Normalize(page, pageSize)
-	return mo.TupleToResult(transaction.Do(ctx, s.uow, func(txCtx context.Context) (ports.MemberListPage, error) {
+	var out ports.MemberListPage
+	if err := s.uow.UnitOfWork(ctx, func(txCtx context.Context) error {
 		if _, err := s.authorizeOnConn(txCtx, access.ActorID, access.TenantID, domain.PermissionMembersRead, false); err != nil {
-			return ports.MemberListPage{}, err
+			return err
 		}
 		items, err := s.repo.ListActiveMembers(txCtx, access.TenantID, page, pageSize)
 		if err != nil {
-			return ports.MemberListPage{}, err
+			return err
 		}
 		count, err := s.repo.CountActiveMembers(txCtx, access.TenantID)
 		if err != nil {
-			return ports.MemberListPage{}, err
+			return err
 		}
-		return ports.MemberListPage{Items: items, Count: count}, nil
-	}))
+		out = ports.MemberListPage{Items: items, Count: count}
+		return nil
+	}); err != nil {
+		return mo.Err[ports.MemberListPage](err)
+	}
+	return mo.Ok(out)
 }
 
 // AddMember adds or reactivates a user's workspace membership while locking the workspace row.
@@ -235,38 +251,39 @@ func (s *Service) AddMember(ctx context.Context, actor ports.UserID, tenantID po
 		return mo.Err[domain.Membership](err)
 	}
 
-	return mo.TupleToResult(transaction.Do(ctx, s.uow, func(txCtx context.Context) (domain.Membership, error) {
+	var out domain.Membership
+	if err := s.uow.UnitOfWork(ctx, func(txCtx context.Context) error {
 		caller, err := s.authorizeOnConn(txCtx, parsedActor, parsedTenant, domain.PermissionMembersAdd, true)
 		if err != nil {
-			return domain.Membership{}, err
+			return err
 		}
 		targetUserID, err := domain.ParseUserID(string(input.TargetUserID))
 		if err != nil {
-			return domain.Membership{}, err
+			return err
 		}
 		targetRole, err := domain.ParseAssignableRole(input.Role)
 		if err != nil {
-			return domain.Membership{}, err
+			return err
 		}
 		if err := domain.ValidateAddMember(caller.Role, targetRole); err != nil {
 			if apperrors.Is(err, domain.ErrPermissionDenied) {
 				s.logDenial(txCtx, parsedActor, parsedTenant, "workspace.members.add.role_restriction", "permission_denied")
 			}
-			return domain.Membership{}, err
+			return err
 		}
 		userExists, err := s.repo.UserExists(txCtx, targetUserID)
 		if err != nil {
-			return domain.Membership{}, err
+			return err
 		}
 		if !userExists {
-			return domain.Membership{}, domain.ErrUserNotFound
+			return domain.ErrUserNotFound
 		}
 		existing, found, err := s.repo.GetMembership(txCtx, parsedTenant, targetUserID)
 		if err != nil {
-			return domain.Membership{}, err
+			return err
 		}
 		if found && existing.Status == domain.StatusActive {
-			return domain.Membership{}, domain.ErrMemberAlreadyExists
+			return domain.ErrMemberAlreadyExists
 		}
 		createdAt := s.deps.Now().UTC()
 		if found {
@@ -280,10 +297,14 @@ func (s *Service) AddMember(ctx context.Context, actor ports.UserID, tenantID po
 			CreatedAt: createdAt,
 		}
 		if err := s.repo.SaveMembership(txCtx, member); err != nil {
-			return domain.Membership{}, err
+			return err
 		}
-		return member, nil
-	}))
+		out = member
+		return nil
+	}); err != nil {
+		return mo.Err[domain.Membership](err)
+	}
+	return mo.Ok(out)
 }
 
 // ChangeMemberRole updates an active non-owner member's role under a workspace row lock.
@@ -308,27 +329,36 @@ func (s *Service) ChangeMemberRole(ctx context.Context, actor ports.UserID, tena
 		return mo.Err[domain.Membership](err)
 	}
 
-	return mo.TupleToResult(transaction.Do(ctx, s.uow, func(txCtx context.Context) (domain.Membership, error) {
+	var out domain.Membership
+	if err := s.uow.UnitOfWork(ctx, func(txCtx context.Context) error {
 		caller, err := s.authorizeOnConn(txCtx, parsedActor, parsedTenant, domain.PermissionMembersChangeRole, true)
 		if err != nil {
-			return domain.Membership{}, err
+			return err
 		}
 		newRole, err := domain.ParseAssignableRole(role)
 		if err != nil {
-			return domain.Membership{}, err
+			return err
 		}
 		target, found, err := s.repo.GetMembership(txCtx, parsedTenant, parsedTarget)
 		if err != nil {
-			return domain.Membership{}, err
+			return err
 		}
 		if err := domain.ValidateRoleChange(caller.Role, target, found, newRole); err != nil {
 			if apperrors.Is(err, domain.ErrPermissionDenied) {
 				s.logDenial(txCtx, parsedActor, parsedTenant, string(domain.PermissionMembersChangeRole), "permission_denied")
 			}
-			return domain.Membership{}, err
+			return err
 		}
-		return s.repo.UpdateMembershipRole(txCtx, parsedTenant, parsedTarget, newRole)
-	}))
+		updated, err := s.repo.UpdateMembershipRole(txCtx, parsedTenant, parsedTarget, newRole)
+		if err != nil {
+			return err
+		}
+		out = updated
+		return nil
+	}); err != nil {
+		return mo.Err[domain.Membership](err)
+	}
+	return mo.Ok(out)
 }
 
 // RemoveMember deactivates a workspace membership under a workspace row lock.
@@ -353,26 +383,29 @@ func (s *Service) RemoveMember(ctx context.Context, actor ports.UserID, tenantID
 		return mo.Err[struct{}](err)
 	}
 
-	return mo.TupleToResult(transaction.Do(ctx, s.uow, func(txCtx context.Context) (struct{}, error) {
+	if err := s.uow.UnitOfWork(ctx, func(txCtx context.Context) error {
 		caller, err := s.authorizeOnConn(txCtx, parsedActor, parsedTenant, domain.PermissionMembersRemove, true)
 		if err != nil {
-			return struct{}{}, err
+			return err
 		}
 		target, found, err := s.repo.GetMembership(txCtx, parsedTenant, parsedTarget)
 		if err != nil {
-			return struct{}{}, err
+			return err
 		}
 		if err := domain.ValidateRemoval(caller.Role, target, found); err != nil {
 			if apperrors.Is(err, domain.ErrPermissionDenied) {
 				s.logDenial(txCtx, parsedActor, parsedTenant, string(domain.PermissionMembersRemove), "permission_denied")
 			}
-			return struct{}{}, err
+			return err
 		}
 		if err := s.repo.DeactivateMembership(txCtx, parsedTenant, parsedTarget); err != nil {
-			return struct{}{}, err
+			return err
 		}
-		return struct{}{}, nil
-	}))
+		return nil
+	}); err != nil {
+		return mo.Err[struct{}](err)
+	}
+	return mo.Ok(struct{}{})
 }
 
 // TransferOwnership atomically demotes the current owner to admin and promotes
@@ -394,35 +427,41 @@ func (s *Service) TransferOwnership(ctx context.Context, actor ports.UserID, ten
 		return mo.Err[domain.OwnershipTransfer](err)
 	}
 
-	return mo.TupleToResult(transaction.Do(ctx, s.uow, func(txCtx context.Context) (domain.OwnershipTransfer, error) {
+	var out domain.OwnershipTransfer
+	if err := s.uow.UnitOfWork(ctx, func(txCtx context.Context) error {
 		caller, err := s.authorizeOnConn(txCtx, parsedActor, parsedTenant, domain.PermissionOwnershipTransfer, true)
 		if err != nil {
-			return domain.OwnershipTransfer{}, err
+			return err
 		}
 		parsedTarget, err := domain.ParseUserID(string(newOwnerID))
 		if err != nil {
-			return domain.OwnershipTransfer{}, err
+			return err
 		}
 		target, found, err := s.repo.GetMembership(txCtx, parsedTenant, parsedTarget)
 		if err != nil {
-			return domain.OwnershipTransfer{}, err
+			return err
 		}
 		if err := domain.ValidateOwnershipTransfer(parsedActor, caller.Role, parsedTarget, target, found); err != nil {
 			if apperrors.Is(err, domain.ErrPermissionDenied) {
 				s.logDenial(txCtx, parsedActor, parsedTenant, string(domain.PermissionOwnershipTransfer), "permission_denied")
 			}
-			return domain.OwnershipTransfer{}, err
+			return err
 		}
 		if err := s.repo.SwapOwnership(txCtx, parsedTenant, parsedActor, parsedTarget); err != nil {
-			return domain.OwnershipTransfer{}, err
+			return err
 		}
-		return domain.OwnershipTransfer{
+		transfer := domain.OwnershipTransfer{
 			TenantID:          parsedTenant,
 			NewOwnerID:        parsedTarget,
 			PreviousOwnerID:   parsedActor,
 			PreviousOwnerRole: domain.RoleAdmin,
-		}, nil
-	}))
+		}
+		out = transfer
+		return nil
+	}); err != nil {
+		return mo.Err[domain.OwnershipTransfer](err)
+	}
+	return mo.Ok(out)
 }
 
 func (s *Service) logDenial(ctx context.Context, actor ports.UserID, tenantID ports.TenantID, action, outcome string) {

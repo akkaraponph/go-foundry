@@ -12,6 +12,11 @@ import (
 	"golang-hexagonal-base/internal/platform/httpresponse"
 )
 
+const (
+	maxTitleLength = 200
+	maxURLLength   = 2048
+)
+
 // TenantHandler serves workspace-scoped reading list HTTP endpoints.
 type TenantHandler struct {
 	auth  ports.Authorizer

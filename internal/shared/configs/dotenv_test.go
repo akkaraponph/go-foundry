@@ -78,6 +78,7 @@ func TestParseDotEnvRejectsMalformedLinesWithoutLeakingValues(t *testing.T) {
 
 func TestLoadReadsDotEnvWithoutOverridingEnvironment(t *testing.T) {
 	t.Chdir(t.TempDir())
+	setRequiredEnv(t)
 	t.Setenv("APP_CONFIG_FILE", "")
 	t.Setenv("APP_ENV_FILE", "")
 	t.Setenv("HTTP_ADDR", "")
@@ -100,6 +101,7 @@ func TestLoadReadsDotEnvWithoutOverridingEnvironment(t *testing.T) {
 
 func TestLoadUsesExplicitEnvFile(t *testing.T) {
 	t.Chdir(t.TempDir())
+	setRequiredEnv(t)
 	t.Setenv("APP_CONFIG_FILE", "")
 	t.Setenv("HTTP_ADDR", "")
 	t.Setenv("APP_HTTP_ADDR", "")

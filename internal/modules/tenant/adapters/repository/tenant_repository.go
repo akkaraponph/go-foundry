@@ -17,7 +17,7 @@ import (
 
 // TenantRepositoryImpl implements control-plane workspace and membership queries in PostgreSQL.
 // It resolves its connection from uow's handle, so it always joins the
-// transaction uow.WithinTx opened.
+// transaction uow.UnitOfWork opened.
 type TenantRepositoryImpl struct {
 	uow *store.UnitOfWork
 }

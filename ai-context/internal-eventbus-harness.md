@@ -17,14 +17,18 @@ it does not change user state.
 - `internal/adapters/events.Publisher` translates that fact to an
   `internal/platform/eventbus.Event` and publishes it. `LogUserCreated` is the
   first observer.
-- `internal/adapters/bootstrap.NewAPI` creates one bus, registers the observer once
-  before serving requests, injects the publisher, and closes the bus from
-  Fiber's post-shutdown hook.
+- `internal/adapters/bootstrap` (`newRuntime`, shared by `NewTenantAPI` and
+  `NewApp`) creates one bus, registers the observer once before serving
+  requests, injects the publisher, and closes the bus, then the connection
+  pool, from Fiber's post-shutdown hook (or `App.Close`).
 
-The write in the current user repository is an atomic in-memory operation.
-The service publishes only after `CreateUser` returns successfully. If a database
-replaces the repository, establish the outermost commit boundary before
-claiming that the event follows a committed transaction.
+`UserService.CreateUser` inserts the user inside its own
+`UnitOfWork` callback and publishes only after that transaction has committed,
+outside the callback, with a context detached from request cancellation and
+bounded to 5 seconds. A validation failure, duplicate email, or rollback never
+publishes. This is verified by `tests/integration/user_service_test.go`, which
+checks from a separate connection that the row is committed when the publisher
+runs.
 
 ## Delivery and error policy
 
@@ -35,7 +39,7 @@ handler failures. A canceled context before dispatch, an invalid event, or a
 closed bus prevents dispatch and returns an error. Cancellation during a
 handler does not stop the remaining snapshot.
 
-If publication fails after the user write, the service logs the failure and
+If publication fails after the user commit, the service logs the failure and
 still returns the created user. Returning a failed create could encourage a
 retry that conflicts with the user already stored. The log observer is
 best effort; neither its failure nor a process crash is retried. There is no
