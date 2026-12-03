@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 
-	domain "golang-hexagonal-base/internal/modules/tenant/domain"
-	"golang-hexagonal-base/internal/modules/tenant/ports"
-	"golang-hexagonal-base/internal/platform/database"
-	"golang-hexagonal-base/internal/platform/database/models"
-	"golang-hexagonal-base/internal/platform/database/store"
-	apperrors "golang-hexagonal-base/internal/shared/errors"
+	domain "go-foundry/internal/modules/tenant/domain"
+	"go-foundry/internal/modules/tenant/ports"
+	"go-foundry/internal/platform/database"
+	"go-foundry/internal/platform/database/models"
+	"go-foundry/internal/platform/database/store"
+	apperrors "go-foundry/internal/shared/errors"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"

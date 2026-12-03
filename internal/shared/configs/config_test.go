@@ -85,7 +85,7 @@ func TestLoadLokiConfiguration(t *testing.T) {
 	t.Setenv("APP_LOG_LOKI_PASSWORD", "")
 
 	cfg, err := Load()
-	if err != nil || cfg.Log.Level != "info" || cfg.Log.Format != "json" || cfg.Log.Service != "golang-hexagonal-base" ||
+	if err != nil || cfg.Log.Level != "info" || cfg.Log.Format != "json" || cfg.Log.Service != "go-foundry" ||
 		cfg.Log.Environment != "local" || cfg.Log.Loki.Enabled || cfg.Log.Loki.BatchSize != 100 {
 		t.Fatalf("defaults: %+v, %v", cfg.Log, err)
 	}

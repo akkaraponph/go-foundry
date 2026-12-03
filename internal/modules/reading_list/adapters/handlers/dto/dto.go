@@ -4,8 +4,8 @@ package dto
 import (
 	"time"
 
-	"golang-hexagonal-base/internal/adapters/http/tenanthttp"
-	"golang-hexagonal-base/internal/modules/reading_list/domain"
+	"go-foundry/internal/adapters/http/tenanthttp"
+	"go-foundry/internal/modules/reading_list/domain"
 )
 
 // TenantItemRequest is the body of a workspace-scoped item create or update.

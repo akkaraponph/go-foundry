@@ -1,8 +1,8 @@
 package ports
 
 import (
-	"golang-hexagonal-base/internal/modules/reading_list/domain"
-	tenant "golang-hexagonal-base/internal/modules/tenant/domain"
+	"go-foundry/internal/modules/reading_list/domain"
+	tenant "go-foundry/internal/modules/tenant/domain"
 )
 
 // Re-export the tenant identifiers used by the module's port contracts.

@@ -4,13 +4,13 @@ import (
 	"context"
 	"errors"
 
-	"golang-hexagonal-base/internal/modules/reading_list/domain"
-	"golang-hexagonal-base/internal/modules/reading_list/ports"
-	tenant "golang-hexagonal-base/internal/modules/tenant/domain"
-	"golang-hexagonal-base/internal/platform/database"
-	"golang-hexagonal-base/internal/platform/database/models"
-	"golang-hexagonal-base/internal/platform/database/store"
-	"golang-hexagonal-base/internal/shared/serviceopt"
+	"go-foundry/internal/modules/reading_list/domain"
+	"go-foundry/internal/modules/reading_list/ports"
+	tenant "go-foundry/internal/modules/tenant/domain"
+	"go-foundry/internal/platform/database"
+	"go-foundry/internal/platform/database/models"
+	"go-foundry/internal/platform/database/store"
+	"go-foundry/internal/shared/serviceopt"
 
 	"gorm.io/gorm"
 )

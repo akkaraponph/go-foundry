@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"golang-hexagonal-base/internal/platform/database"
-	"golang-hexagonal-base/internal/platform/database/migrations"
-	"golang-hexagonal-base/internal/platform/database/migrations/migrators"
+	"go-foundry/internal/platform/database"
+	"go-foundry/internal/platform/database/migrations"
+	"go-foundry/internal/platform/database/migrations/migrators"
 )
 
 func TestV1_FreshInstallRepeatApplyAndConstraintPreservation(t *testing.T) {

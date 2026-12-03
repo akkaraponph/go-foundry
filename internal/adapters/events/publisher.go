@@ -5,8 +5,8 @@ import (
 	"errors"
 	"log/slog"
 
-	"golang-hexagonal-base/internal/modules/core/domain/events"
-	"golang-hexagonal-base/internal/platform/eventbus"
+	"go-foundry/internal/modules/core/domain/events"
+	"go-foundry/internal/platform/eventbus"
 )
 
 type Publisher struct{ Bus *eventbus.Bus }

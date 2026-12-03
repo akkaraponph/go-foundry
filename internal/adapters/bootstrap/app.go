@@ -4,13 +4,13 @@ import (
 	"context"
 	"log/slog"
 
-	coreports "golang-hexagonal-base/internal/modules/core/ports"
-	journalports "golang-hexagonal-base/internal/modules/journal/ports"
-	readingports "golang-hexagonal-base/internal/modules/reading_list/ports"
-	tenantports "golang-hexagonal-base/internal/modules/tenant/ports"
-	todoports "golang-hexagonal-base/internal/modules/todo/ports"
-	"golang-hexagonal-base/internal/shared/configs"
-	"golang-hexagonal-base/internal/shared/serviceopt"
+	coreports "go-foundry/internal/modules/core/ports"
+	journalports "go-foundry/internal/modules/journal/ports"
+	readingports "go-foundry/internal/modules/reading_list/ports"
+	tenantports "go-foundry/internal/modules/tenant/ports"
+	todoports "go-foundry/internal/modules/todo/ports"
+	"go-foundry/internal/shared/configs"
+	"go-foundry/internal/shared/serviceopt"
 )
 
 // serviceLogger passes the application logger to a service's functional options.

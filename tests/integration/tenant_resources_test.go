@@ -10,17 +10,17 @@ import (
 	"testing"
 	"time"
 
-	journalpg "golang-hexagonal-base/internal/modules/journal/adapters/postgres"
-	journalports "golang-hexagonal-base/internal/modules/journal/ports"
-	journalservices "golang-hexagonal-base/internal/modules/journal/services"
-	tenant "golang-hexagonal-base/internal/modules/tenant/domain"
-	todopg "golang-hexagonal-base/internal/modules/todo/adapters/postgres"
-	todoports "golang-hexagonal-base/internal/modules/todo/ports"
-	todoservices "golang-hexagonal-base/internal/modules/todo/services"
-	apperrors "golang-hexagonal-base/internal/shared/errors"
-	"golang-hexagonal-base/internal/shared/serviceopt"
+	journalpg "go-foundry/internal/modules/journal/adapters/postgres"
+	journalports "go-foundry/internal/modules/journal/ports"
+	journalservices "go-foundry/internal/modules/journal/services"
+	tenant "go-foundry/internal/modules/tenant/domain"
+	todopg "go-foundry/internal/modules/todo/adapters/postgres"
+	todoports "go-foundry/internal/modules/todo/ports"
+	todoservices "go-foundry/internal/modules/todo/services"
+	apperrors "go-foundry/internal/shared/errors"
+	"go-foundry/internal/shared/serviceopt"
 
-	"golang-hexagonal-base/internal/modules/journal/domain"
+	"go-foundry/internal/modules/journal/domain"
 )
 
 func TestJournalServiceLifecycleAuthorizationAndIsolation(t *testing.T) {

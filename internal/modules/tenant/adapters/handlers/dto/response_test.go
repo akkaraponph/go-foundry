@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"golang-hexagonal-base/internal/modules/tenant/adapters/handlers/dto"
-	domain "golang-hexagonal-base/internal/modules/tenant/domain"
+	"go-foundry/internal/modules/tenant/adapters/handlers/dto"
+	domain "go-foundry/internal/modules/tenant/domain"
 )
 
 func TestWorkspaceFromDomainMapsFieldsAndJSONNames(t *testing.T) {

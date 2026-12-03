@@ -48,7 +48,7 @@ There are two ways to get logs into Loki. When the API runs in a container, its 
 APP_LOG_LOKI_ENABLED=true APP_LOG_LOKI_URL=http://localhost:3100 go run ./cmd/api
 ```
 
-Entries are batched per level (`{app="golang-hexagonal-base", level="info"}` plus configured `labels`) and pushed to `/loki/api/v1/push`. Logging never blocks a request: when the queue is full, entries are dropped and counted. A 429 or 5xx response is retried twice, and other failures are reported on stderr. On shutdown, pending entries are flushed for up to 5 seconds. Put credentials in `APP_LOG_LOKI_USERNAME` and `APP_LOG_LOKI_PASSWORD`, never in the URL.
+Entries are batched per level (`{app="go-foundry", level="info"}` plus configured `labels`) and pushed to `/loki/api/v1/push`. Logging never blocks a request: when the queue is full, entries are dropped and counted. A 429 or 5xx response is retried twice, and other failures are reported on stderr. On shutdown, pending entries are flushed for up to 5 seconds. Put credentials in `APP_LOG_LOKI_USERNAME` and `APP_LOG_LOKI_PASSWORD`, never in the URL.
 
 Press Ctrl+C to stop the server. The [API entry point](../cmd/api/main.go) handles `SIGINT` and `SIGTERM` and gives graceful shutdown up to 10 seconds.
 

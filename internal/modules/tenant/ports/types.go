@@ -1,6 +1,6 @@
 package ports
 
-import domain "golang-hexagonal-base/internal/modules/tenant/domain"
+import domain "go-foundry/internal/modules/tenant/domain"
 
 // Re-export tenant identifiers used by the module's port contracts.
 type (

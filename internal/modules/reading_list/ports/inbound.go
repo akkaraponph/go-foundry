@@ -3,8 +3,9 @@ package ports
 import (
 	"context"
 
+	"go-foundry/internal/modules/reading_list/domain"
+
 	"github.com/samber/mo"
-	"golang-hexagonal-base/internal/modules/reading_list/domain"
 )
 
 // TenantItemService is the inbound port for tenant-scoped reading list item use cases.

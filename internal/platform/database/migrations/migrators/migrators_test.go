@@ -10,7 +10,8 @@ import (
 	"sync"
 	"testing"
 
-	"golang-hexagonal-base/internal/platform/database/migrations/auto"
+	"go-foundry/internal/platform/database/migrations/auto"
+
 	"gorm.io/gorm"
 	"gorm.io/gorm/schema"
 )

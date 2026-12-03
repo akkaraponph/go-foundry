@@ -2,14 +2,15 @@ package handlers
 
 import (
 	"context"
-	"golang-hexagonal-base/internal/modules/todo/adapters/handlers/dto"
+	"go-foundry/internal/modules/todo/adapters/handlers/dto"
 	"strings"
 
+	"go-foundry/internal/adapters/http/tenanthttp"
+	tenant "go-foundry/internal/modules/tenant/domain"
+	"go-foundry/internal/modules/todo/ports"
+	"go-foundry/internal/platform/httpresponse"
+
 	"github.com/gofiber/fiber/v3"
-	"golang-hexagonal-base/internal/adapters/http/tenanthttp"
-	tenant "golang-hexagonal-base/internal/modules/tenant/domain"
-	"golang-hexagonal-base/internal/modules/todo/ports"
-	"golang-hexagonal-base/internal/platform/httpresponse"
 )
 
 const (

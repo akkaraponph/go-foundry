@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"golang-hexagonal-base/internal/shared/serviceopt"
+	"go-foundry/internal/shared/serviceopt"
 )
 
 func TestApplyDefaults(t *testing.T) {

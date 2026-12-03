@@ -3,7 +3,7 @@ package ports
 import (
 	"context"
 
-	"golang-hexagonal-base/internal/modules/reading_list/domain"
+	"go-foundry/internal/modules/reading_list/domain"
 )
 
 // TenantItemRepository is the tenant-scoped persistence port for reading list items.

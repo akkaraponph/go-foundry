@@ -3,13 +3,13 @@ package services
 import (
 	"context"
 
-	domain "golang-hexagonal-base/internal/modules/tenant/domain"
-	"golang-hexagonal-base/internal/modules/tenant/ports"
-	"golang-hexagonal-base/internal/platform/database/store"
-	apperrors "golang-hexagonal-base/internal/shared/errors"
-	"golang-hexagonal-base/internal/shared/helpers"
-	"golang-hexagonal-base/internal/shared/pagination"
-	"golang-hexagonal-base/internal/shared/serviceopt"
+	domain "go-foundry/internal/modules/tenant/domain"
+	"go-foundry/internal/modules/tenant/ports"
+	"go-foundry/internal/platform/database/store"
+	apperrors "go-foundry/internal/shared/errors"
+	"go-foundry/internal/shared/helpers"
+	"go-foundry/internal/shared/pagination"
+	"go-foundry/internal/shared/serviceopt"
 
 	"github.com/samber/mo"
 )

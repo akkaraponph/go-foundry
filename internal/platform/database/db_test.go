@@ -5,7 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"golang-hexagonal-base/internal/platform/database"
+	"go-foundry/internal/platform/database"
+
 	"gorm.io/gorm"
 )
 

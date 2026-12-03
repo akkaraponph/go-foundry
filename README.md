@@ -1,4 +1,4 @@
-# golang-hexagonal-base
+# go-foundry
 
 Go 1.27 modular monolith built with Hexagonal Architecture (Ports and Adapters), Fiber v3, `samber/mo`, Zap/Slog, and GORM/PostgreSQL.
 

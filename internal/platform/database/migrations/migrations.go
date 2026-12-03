@@ -20,8 +20,8 @@ import (
 	"fmt"
 	"time"
 
-	"golang-hexagonal-base/internal/platform/database/migrations/auto"
-	"golang-hexagonal-base/internal/platform/database/migrations/migrators"
+	"go-foundry/internal/platform/database/migrations/auto"
+	"go-foundry/internal/platform/database/migrations/migrators"
 
 	"github.com/pressly/goose/v3"
 	"gorm.io/gorm"

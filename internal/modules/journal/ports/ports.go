@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"golang-hexagonal-base/internal/modules/journal/domain"
-	tenant "golang-hexagonal-base/internal/modules/tenant/domain"
+	"go-foundry/internal/modules/journal/domain"
+	tenant "go-foundry/internal/modules/tenant/domain"
 
 	"github.com/samber/mo"
 )

@@ -11,12 +11,12 @@ import (
 	"testing"
 	"time"
 
-	"golang-hexagonal-base/internal/adapters/bootstrap"
-	coreports "golang-hexagonal-base/internal/modules/core/ports"
-	journalports "golang-hexagonal-base/internal/modules/journal/ports"
-	readingports "golang-hexagonal-base/internal/modules/reading_list/ports"
-	tenant "golang-hexagonal-base/internal/modules/tenant/domain"
-	todoports "golang-hexagonal-base/internal/modules/todo/ports"
+	"go-foundry/internal/adapters/bootstrap"
+	coreports "go-foundry/internal/modules/core/ports"
+	journalports "go-foundry/internal/modules/journal/ports"
+	readingports "go-foundry/internal/modules/reading_list/ports"
+	tenant "go-foundry/internal/modules/tenant/domain"
+	todoports "go-foundry/internal/modules/todo/ports"
 )
 
 // The service bundle is PostgreSQL-backed: committed data survives building a

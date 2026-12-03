@@ -4,7 +4,7 @@ import (
 	"strings"
 	"time"
 
-	apperrors "golang-hexagonal-base/internal/shared/errors"
+	apperrors "go-foundry/internal/shared/errors"
 )
 
 // User validation errors. Both report "invalid user" to clients.

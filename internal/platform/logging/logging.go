@@ -15,7 +15,7 @@ import (
 	"go.uber.org/zap/exp/zapslog"
 	"go.uber.org/zap/zapcore"
 
-	"golang-hexagonal-base/internal/shared/configs"
+	"go-foundry/internal/shared/configs"
 )
 
 // Logger owns the zap logger and the Loki sink's background worker.

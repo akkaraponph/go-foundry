@@ -4,12 +4,13 @@ import (
 	"context"
 	"strings"
 
+	"go-foundry/internal/adapters/http/tenanthttp"
+	"go-foundry/internal/modules/tenant/adapters/handlers/dto"
+	domain "go-foundry/internal/modules/tenant/domain"
+	"go-foundry/internal/modules/tenant/ports"
+	"go-foundry/internal/platform/httpresponse"
+
 	"github.com/gofiber/fiber/v3"
-	"golang-hexagonal-base/internal/adapters/http/tenanthttp"
-	"golang-hexagonal-base/internal/modules/tenant/adapters/handlers/dto"
-	domain "golang-hexagonal-base/internal/modules/tenant/domain"
-	"golang-hexagonal-base/internal/modules/tenant/ports"
-	"golang-hexagonal-base/internal/platform/httpresponse"
 )
 
 // Handler serves workspace creation, discovery, and membership HTTP endpoints.

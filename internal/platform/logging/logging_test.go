@@ -15,7 +15,7 @@ import (
 
 	"go.uber.org/zap/zapcore"
 
-	"golang-hexagonal-base/internal/shared/configs"
+	"go-foundry/internal/shared/configs"
 )
 
 type lockedBuffer struct {

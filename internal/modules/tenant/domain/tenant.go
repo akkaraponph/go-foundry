@@ -5,7 +5,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	apperrors "golang-hexagonal-base/internal/shared/errors"
+	apperrors "go-foundry/internal/shared/errors"
 )
 
 // TenantID identifies a workspace tenant boundary.

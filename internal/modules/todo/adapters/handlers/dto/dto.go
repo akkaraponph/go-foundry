@@ -4,8 +4,8 @@ package dto
 import (
 	"time"
 
-	"golang-hexagonal-base/internal/adapters/http/tenanthttp"
-	coredomain "golang-hexagonal-base/internal/modules/core/domain"
+	"go-foundry/internal/adapters/http/tenanthttp"
+	coredomain "go-foundry/internal/modules/core/domain"
 )
 
 // TodoRequest is the body of a workspace-scoped todo create or update.

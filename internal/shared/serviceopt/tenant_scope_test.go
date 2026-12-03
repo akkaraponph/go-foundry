@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	tenant "golang-hexagonal-base/internal/modules/tenant/domain"
-	"golang-hexagonal-base/internal/platform/database/store"
+	tenant "go-foundry/internal/modules/tenant/domain"
+	"go-foundry/internal/platform/database/store"
 
 	"gorm.io/gorm"
 )

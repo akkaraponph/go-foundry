@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	apperrors "golang-hexagonal-base/internal/shared/errors"
+	apperrors "go-foundry/internal/shared/errors"
 )
 
 func TestWorkspaceValidation(t *testing.T) {

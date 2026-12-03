@@ -5,11 +5,11 @@ import (
 	"strings"
 	"time"
 
-	"golang-hexagonal-base/internal/modules/core/domain"
-	"golang-hexagonal-base/internal/modules/core/ports"
-	"golang-hexagonal-base/internal/platform/database/store"
-	"golang-hexagonal-base/internal/shared/pagination"
-	"golang-hexagonal-base/internal/shared/serviceopt"
+	"go-foundry/internal/modules/core/domain"
+	"go-foundry/internal/modules/core/ports"
+	"go-foundry/internal/platform/database/store"
+	"go-foundry/internal/shared/pagination"
+	"go-foundry/internal/shared/serviceopt"
 
 	"github.com/samber/mo"
 )

@@ -10,12 +10,12 @@ import (
 	"sync/atomic"
 	"testing"
 
-	userpg "golang-hexagonal-base/internal/modules/core/adapters/postgres"
-	"golang-hexagonal-base/internal/modules/core/domain"
-	"golang-hexagonal-base/internal/modules/core/ports"
-	coreservices "golang-hexagonal-base/internal/modules/core/services"
-	"golang-hexagonal-base/internal/platform/database/store"
-	"golang-hexagonal-base/internal/shared/serviceopt"
+	userpg "go-foundry/internal/modules/core/adapters/postgres"
+	"go-foundry/internal/modules/core/domain"
+	"go-foundry/internal/modules/core/ports"
+	coreservices "go-foundry/internal/modules/core/services"
+	"go-foundry/internal/platform/database/store"
+	"go-foundry/internal/shared/serviceopt"
 )
 
 // committedPublisher records each publication together with whether the user

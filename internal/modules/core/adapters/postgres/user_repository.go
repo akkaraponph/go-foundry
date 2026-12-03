@@ -5,13 +5,14 @@ import (
 	"errors"
 	"math"
 
-	"golang-hexagonal-base/internal/modules/core/domain"
-	"golang-hexagonal-base/internal/modules/core/ports"
-	"golang-hexagonal-base/internal/platform/database"
-	"golang-hexagonal-base/internal/platform/database/models"
-	"golang-hexagonal-base/internal/platform/database/store"
-	apperrors "golang-hexagonal-base/internal/shared/errors"
-	"golang-hexagonal-base/internal/shared/pagination"
+	"go-foundry/internal/modules/core/domain"
+	"go-foundry/internal/modules/core/ports"
+	"go-foundry/internal/platform/database"
+	"go-foundry/internal/platform/database/models"
+	"go-foundry/internal/platform/database/store"
+	apperrors "go-foundry/internal/shared/errors"
+	"go-foundry/internal/shared/pagination"
+
 	"gorm.io/gorm"
 )
 

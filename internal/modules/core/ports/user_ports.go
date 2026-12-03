@@ -3,8 +3,8 @@ package ports
 import (
 	"context"
 
-	"golang-hexagonal-base/internal/modules/core/domain"
-	apperrors "golang-hexagonal-base/internal/shared/errors"
+	"go-foundry/internal/modules/core/domain"
+	apperrors "go-foundry/internal/shared/errors"
 
 	"github.com/samber/mo"
 )

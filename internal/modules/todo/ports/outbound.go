@@ -3,8 +3,8 @@ package ports
 import (
 	"context"
 
-	coredomain "golang-hexagonal-base/internal/modules/core/domain"
-	tenant "golang-hexagonal-base/internal/modules/tenant/domain"
+	coredomain "go-foundry/internal/modules/core/domain"
+	tenant "go-foundry/internal/modules/tenant/domain"
 )
 
 // TenantTodoRepository persists workspace-scoped todos in PostgreSQL.

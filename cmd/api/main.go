@@ -10,9 +10,9 @@ import (
 	"syscall"
 	"time"
 
-	"golang-hexagonal-base/internal/adapters/bootstrap"
-	"golang-hexagonal-base/internal/platform/logging"
-	"golang-hexagonal-base/internal/shared/configs"
+	"go-foundry/internal/adapters/bootstrap"
+	"go-foundry/internal/platform/logging"
+	"go-foundry/internal/shared/configs"
 )
 
 func main() {

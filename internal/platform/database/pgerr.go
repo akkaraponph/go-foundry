@@ -4,8 +4,9 @@ import (
 	"context"
 	"errors"
 
+	apperrors "go-foundry/internal/shared/errors"
+
 	"github.com/jackc/pgx/v5/pgconn"
-	apperrors "golang-hexagonal-base/internal/shared/errors"
 	"gorm.io/gorm"
 )
 

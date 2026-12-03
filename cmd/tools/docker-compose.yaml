@@ -1,4 +1,4 @@
-name: golang-hexagonal-base-tools
+name: go-foundry-tools
 
 include:
   - path: ./postgresql/docker-compose.yaml

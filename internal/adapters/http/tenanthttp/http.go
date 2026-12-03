@@ -14,10 +14,11 @@ import (
 	"strings"
 	"time"
 
+	tenant "go-foundry/internal/modules/tenant/domain"
+	"go-foundry/internal/shared/helpers"
+	"go-foundry/internal/shared/pagination"
+
 	"github.com/gofiber/fiber/v3"
-	tenant "golang-hexagonal-base/internal/modules/tenant/domain"
-	"golang-hexagonal-base/internal/shared/helpers"
-	"golang-hexagonal-base/internal/shared/pagination"
 )
 
 const RequestTimeout = 5 * time.Second

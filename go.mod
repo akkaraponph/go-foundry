@@ -1,4 +1,4 @@
-module golang-hexagonal-base
+module go-foundry
 
 go 1.27.4
 

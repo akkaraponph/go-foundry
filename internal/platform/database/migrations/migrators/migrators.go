@@ -27,7 +27,7 @@ import (
 	"io/fs"
 	"time"
 
-	"golang-hexagonal-base/internal/platform/database/migrations/auto"
+	"go-foundry/internal/platform/database/migrations/auto"
 
 	"github.com/pressly/goose/v3"
 	"github.com/pressly/goose/v3/lock"

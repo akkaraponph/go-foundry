@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"testing"
 
-	apperrors "golang-hexagonal-base/internal/shared/errors"
+	apperrors "go-foundry/internal/shared/errors"
 )
 
 var errUserNotFound = apperrors.NotFound("user.not_found", "user not found")

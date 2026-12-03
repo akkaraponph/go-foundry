@@ -12,7 +12,7 @@ import (
 	"sync"
 	"testing"
 
-	"golang-hexagonal-base/internal/shared/configs"
+	"go-foundry/internal/shared/configs"
 
 	"github.com/gofiber/fiber/v3"
 )

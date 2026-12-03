@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	apperrors "golang-hexagonal-base/internal/shared/errors"
+	apperrors "go-foundry/internal/shared/errors"
 )
 
 var fastRetry = RetryPolicy{MaxAttempts: 3, BaseDelay: time.Millisecond, MaxDelay: 2 * time.Millisecond}

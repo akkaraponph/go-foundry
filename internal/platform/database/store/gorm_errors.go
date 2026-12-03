@@ -7,7 +7,8 @@ import (
 	"errors"
 	"strings"
 
-	apperrors "golang-hexagonal-base/internal/shared/errors"
+	apperrors "go-foundry/internal/shared/errors"
+
 	"gorm.io/gorm"
 )
 

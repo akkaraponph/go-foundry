@@ -5,15 +5,16 @@ import (
 	"errors"
 	"strings"
 
+	coredomain "go-foundry/internal/modules/core/domain"
+	coreports "go-foundry/internal/modules/core/ports"
+	tenant "go-foundry/internal/modules/tenant/domain"
+	"go-foundry/internal/modules/todo/ports"
+	"go-foundry/internal/platform/database/store"
+	apperrors "go-foundry/internal/shared/errors"
+	"go-foundry/internal/shared/pagination"
+	"go-foundry/internal/shared/serviceopt"
+
 	"github.com/samber/mo"
-	coredomain "golang-hexagonal-base/internal/modules/core/domain"
-	coreports "golang-hexagonal-base/internal/modules/core/ports"
-	tenant "golang-hexagonal-base/internal/modules/tenant/domain"
-	"golang-hexagonal-base/internal/modules/todo/ports"
-	"golang-hexagonal-base/internal/platform/database/store"
-	apperrors "golang-hexagonal-base/internal/shared/errors"
-	"golang-hexagonal-base/internal/shared/pagination"
-	"golang-hexagonal-base/internal/shared/serviceopt"
 )
 
 var (

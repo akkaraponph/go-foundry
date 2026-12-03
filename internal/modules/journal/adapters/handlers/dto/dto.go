@@ -4,7 +4,7 @@ package dto
 import (
 	"time"
 
-	"golang-hexagonal-base/internal/modules/journal/domain"
+	"go-foundry/internal/modules/journal/domain"
 )
 
 // EntryRequest is the body of a workspace-scoped journal entry create or update.

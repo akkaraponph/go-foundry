@@ -1,8 +1,9 @@
 package httpresponse
 
 import (
+	apperrors "go-foundry/internal/shared/errors"
+
 	"github.com/gofiber/fiber/v3"
-	apperrors "golang-hexagonal-base/internal/shared/errors"
 )
 
 const internalErrorMessage = "internal server error"

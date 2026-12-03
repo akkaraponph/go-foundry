@@ -7,8 +7,9 @@ import (
 	"net/http"
 	"testing"
 
+	apperrors "go-foundry/internal/shared/errors"
+
 	"github.com/gofiber/fiber/v3"
-	apperrors "golang-hexagonal-base/internal/shared/errors"
 )
 
 func TestErrorStatus(t *testing.T) {

@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"golang-hexagonal-base/internal/platform/database/store"
+	"go-foundry/internal/platform/database/store"
 )
 
 // These tests exercise the PostgreSQL unit of work against a real server using

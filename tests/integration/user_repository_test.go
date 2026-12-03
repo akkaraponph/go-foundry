@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	userpg "golang-hexagonal-base/internal/modules/core/adapters/postgres"
-	"golang-hexagonal-base/internal/modules/core/domain"
-	"golang-hexagonal-base/internal/modules/core/ports"
-	"golang-hexagonal-base/internal/platform/database/store"
+	userpg "go-foundry/internal/modules/core/adapters/postgres"
+	"go-foundry/internal/modules/core/domain"
+	"go-foundry/internal/modules/core/ports"
+	"go-foundry/internal/platform/database/store"
 )
 
 func TestPostgresUserRepository(t *testing.T) {

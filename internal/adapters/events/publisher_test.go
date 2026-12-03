@@ -7,8 +7,8 @@ import (
 	"log/slog"
 	"testing"
 
-	"golang-hexagonal-base/internal/modules/core/domain/events"
-	"golang-hexagonal-base/internal/platform/eventbus"
+	"go-foundry/internal/modules/core/domain/events"
+	"go-foundry/internal/platform/eventbus"
 )
 
 func TestPublisherEmitsMinimalUserCreatedFact(t *testing.T) {

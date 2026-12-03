@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"golang-hexagonal-base/internal/adapters/bootstrap"
-	"golang-hexagonal-base/internal/shared/configs"
-	"golang-hexagonal-base/pkg/jwt"
+	"go-foundry/internal/adapters/bootstrap"
+	"go-foundry/internal/shared/configs"
+	"go-foundry/pkg/jwt"
 )
 
 const testJWTSecret = "0123456789abcdef0123456789abcdef-secret-key"

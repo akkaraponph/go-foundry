@@ -3,7 +3,7 @@ package ports
 import (
 	"context"
 
-	domain "golang-hexagonal-base/internal/modules/tenant/domain"
+	domain "go-foundry/internal/modules/tenant/domain"
 )
 
 // Repository persists and queries control-plane workspaces and memberships.

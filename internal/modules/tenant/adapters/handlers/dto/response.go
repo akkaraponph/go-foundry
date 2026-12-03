@@ -3,7 +3,7 @@ package dto
 import (
 	"time"
 
-	domain "golang-hexagonal-base/internal/modules/tenant/domain"
+	domain "go-foundry/internal/modules/tenant/domain"
 )
 
 // WorkspaceResponse is a workspace as seen by the calling member.

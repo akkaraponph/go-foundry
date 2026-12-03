@@ -3,9 +3,10 @@ package ports
 import (
 	"context"
 
+	coredomain "go-foundry/internal/modules/core/domain"
+	tenant "go-foundry/internal/modules/tenant/domain"
+
 	"github.com/samber/mo"
-	coredomain "golang-hexagonal-base/internal/modules/core/domain"
-	tenant "golang-hexagonal-base/internal/modules/tenant/domain"
 )
 
 // Authorizer verifies tenant membership and permission before resource access.
