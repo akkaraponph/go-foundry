@@ -1,0 +1,20 @@
+http:
+  addr: ":3000"
+
+log:
+  level: info        # debug, info, warn, error
+  format: json       # json or console (stdout only; Loki always gets JSON)
+  service: golang-hexagonal-base   # added to every entry as "service"
+  environment: local               # added to every entry as "environment"
+  loki:
+    enabled: false
+    url: "http://localhost:3100"   # base URL; /loki/api/v1/push is appended
+    tenant_id: ""                  # sent as X-Scope-OrgID when set
+    # Set credentials through APP_LOG_LOKI_USERNAME / APP_LOG_LOKI_PASSWORD.
+    labels:                        # static, low-cardinality stream labels
+      app: golang-hexagonal-base
+      env: local
+    batch_size: 100
+    flush_interval: 1s
+    timeout: 5s
+    queue_size: 1000               # entries beyond this are dropped, never block
