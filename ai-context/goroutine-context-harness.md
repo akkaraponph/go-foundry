@@ -5,7 +5,8 @@
 How `context.Context` flows through every layer, and when and how a goroutine
 may be started. Applies to handlers, services, repositories, the event bus,
 bootstrap, and `cmd/api`. For Fiber request-context rules see
-`fiberv3-harness.md`; for transactions see `store-transactor-harness.md`.
+`fiberv3-harness.md`; for transactions see `store-transactor-harness.md`; for injectable
+clock/ID/logger see `service-options-harness.md`.
 
 ## Current state (verified against source)
 
@@ -27,8 +28,8 @@ bootstrap, and `cmd/api`. For Fiber request-context rules see
 ```text
 Fiber handler      ctx, cancel := context.WithTimeout(c.Context(), timeout); defer cancel()
   -> service       func (s *Service) Op(ctx context.Context, ...)  // check ctx.Err() first
-    -> transactor  WithinTx(ctx, func(txCtx context.Context) error { ... })  // use txCtx inside
-      -> repository  func (r *Repo) Op(ctx context.Context, ...)  // store.Read/Write(ctx, ...)
+    -> unit of work  WithinTx/WithinTenant(ctx, func(txCtx context.Context) error { ... })  // use txCtx inside
+      -> repository  func (r *Repo) Op(ctx context.Context, ...)  // store.Read/Write, store.Work, store.ScopedTx
     -> publisher   PublishX(ctx, ...)  // after the write or commit succeeds
 ```
 
@@ -47,8 +48,11 @@ Rules:
    blocking steps. Return the context error unchanged (wrap with `%w` if
    needed) so callers can match `context.Canceled` and
    `context.DeadlineExceeded`.
-5. Inside `WithinTx`, pass the callback's `txCtx` to every call. Using the
-   outer `ctx` runs outside the transaction and deadlocks on the store lock.
+5. Inside `WithinTx` or `WithinTenant`, pass the callback's `txCtx` to every
+   call. Using the outer `ctx` runs outside the transaction: it deadlocks on the
+   in-memory store lock, and on PostgreSQL `store.ScopedTx` fails with
+   `ErrMissingTenantScope` while `store.Work` silently uses a separate
+   connection outside the transaction.
 6. Pass owned data, not `fiber.Ctx`. Copy request strings (`strings.Clone`) or
    bind into structs before they leave the handler; never use `fiber.Ctx`
    after the handler returns.
@@ -76,7 +80,7 @@ only when a measured need exists, and follow these rules:
    can panic must recover and report it, because a panic outside the request
    goroutine is not caught by Fiber's `recover` middleware and kills the
    process.
-5. **No goroutines inside `WithinTx`.** The transaction context is bound to
+5. **No goroutines inside `WithinTx` or `WithinTenant`.** The transaction context is bound to
    the callback's goroutine and lifetime.
 6. **Shared state is synchronized.** Maps, slices, and counters touched by
    more than one goroutine are protected by the store, a mutex, an atomic, or
@@ -142,7 +146,7 @@ func (s *Service) loadAll(ctx context.Context, ids []string) ([]Item, error) {
 - [ ] Every new function across a layer boundary takes `ctx` first.
 - [ ] No `context.Background()`/`TODO()` outside `main`, bootstrap, or tests.
 - [ ] Every derived context has `defer cancel()`.
-- [ ] `txCtx`, not the outer `ctx`, is used inside `WithinTx`.
+- [ ] `txCtx`, not the outer `ctx`, is used inside `WithinTx`/`WithinTenant`.
 - [ ] No `fiber.Ctx` or borrowed request data escapes the handler.
 - [ ] Every goroutine is bounded, cancellable, awaited, and recovers panics.
 - [ ] Race tests pass.

@@ -1,8 +1,8 @@
-# In-memory store transactor
+# In-memory store and unit of work
 
 ## Scope
 
-`internal/adapters/repositories/store` owns transaction coordination only. Todo,
+`internal/platform/database/store` owns transaction coordination only. Todo,
 Journal, Reading List, and User repositories own their records, indexes,
 uniqueness rules, and errors. Do not add a generic CRUD repository to `store`.
 A new feature should implement the operations its application port needs.
@@ -23,6 +23,18 @@ writers cannot see uncommitted records. Keep callbacks short. Do not perform
 external I/O, spawn concurrent work, or call a repository with the parent
 context inside a transaction. Nested transactions are rejected. A transaction
 context cannot be used after completion or with a different store.
+
+## Unit of work across layers
+
+Services own the transaction boundary through the port `ports.UnitOfWork`
+(`WithinTx`) and pass the callback's `txCtx` to every repository call of the use
+case. Services never import `internal/platform/database/store`. The in-memory
+`*store.Store` implements `ports.UnitOfWork` for the Todo, Journal, and Reading
+List repositories, which hold that store and use `Read`/`Write`. The PostgreSQL
+equivalents are `*store.UnitOfWork` (control plane, repositories call
+`store.Work(ctx, r.uow.DB())`) and `*store.TenantUnitOfWork` (tenant scoped,
+`WithinTenant` plus `store.ScopedTx(ctx, r.uow.DB(), tenantID)`); see
+`docs/architecture.md` (service and repository layering).
 
 ## Guarantees and limits
 

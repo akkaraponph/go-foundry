@@ -1,6 +1,8 @@
 # HTTP API
 
-Start the server using the [local setup guide](README.md#run-locally). The examples use `http://localhost:3000`. The routes are accessible without authentication in the current API.
+Start the server using the [local setup guide](README.md#run-locally). The examples below use `http://localhost:3000` in default `legacy` mode (`APP_RUNTIME_MODE=legacy`), where routes do not require authentication.
+
+When started with `APP_RUNTIME_MODE=tenant` (`bootstrap.NewTenantAPI`), the server omits the legacy unscoped routes below and exposes `/healthz`, `/readyz`, and bearer-JWT-authenticated workspace management routes under `/workspaces` ([tenant routes](../internal/modules/tenant/adapters/handlers/routes.go) and [handlers](../internal/modules/tenant/adapters/handlers/tenant_handlers.go)).
 
 | Method | Path | Success `data` |
 | --- | --- | --- |
@@ -8,6 +10,16 @@ Start the server using the [local setup guide](README.md#run-locally). The examp
 | POST | `/users` | The new user |
 | GET | `/users/{id}` | One user |
 | GET | `/users` | An array of users, with pagination metadata |
+| POST | `/journal-entries` | The new journal entry |
+| GET | `/journal-entries` | An array of entries, with pagination metadata |
+| GET | `/journal-entries/{id}` | One entry |
+| PUT | `/journal-entries/{id}` | The updated entry |
+| DELETE | `/journal-entries/{id}` | `null` |
+| POST | `/reading-list-items` | The new reading list item |
+| GET | `/reading-list-items` | An array of items, with pagination metadata |
+| GET | `/reading-list-items/{id}` | One item |
+| PUT | `/reading-list-items/{id}` | The updated item |
+| DELETE | `/reading-list-items/{id}` | `null` |
 
 ## Response envelope
 
@@ -91,6 +103,17 @@ Users appear in ascending ID order. Each element of `data` has the same fields a
 }
 ```
 
+## Journal entries and reading list items
+
+Both resources use the same envelope, `page` and `page_size` parameters, and error statuses as users. Write requests need `Content-Type: application/json`, and `PUT` replaces every editable field.
+
+| Resource | Fields | Validation |
+| --- | --- | --- |
+| Journal entry | `title`, `body` | Both required after trimming. `title` up to 200 bytes, `body` up to 10,000 bytes. |
+| Reading list item | `title`, `url`, `read` | `title` required, up to 200 bytes. `url` required, up to 2,048 bytes, an absolute `http` or `https` URL with a hostname and no credentials. `read` defaults to `false`. |
+
+Unknown IDs return `404`, and invalid fields return `422`. Data is in memory and is lost when the process exits.
+
 ## Errors
 
 Errors use the same envelope, with the HTTP error status in both the response status and `status_code`, and `data` set to `null`.
@@ -101,12 +124,12 @@ Errors use the same envelope, with the HTTP error status in both the response st
 
 | Status | Example condition |
 | --- | --- |
-| `400 Bad Request` | Malformed JSON, blank user ID, or invalid pagination |
-| `404 Not Found` | Unknown user ID or unknown route |
+| `400 Bad Request` | Malformed JSON, blank resource ID, or invalid pagination |
+| `404 Not Found` | Unknown resource ID or unknown route |
 | `409 Conflict` | Email already exists |
 | `413 Payload Too Large` | Request body exceeds the configured 1 MiB limit |
-| `415 Unsupported Media Type` | User creation request lacks `application/json` |
-| `422 Unprocessable Entity` | Name or email fails validation |
+| `415 Unsupported Media Type` | `POST` or `PUT` request lacks `Content-Type: application/json` |
+| `422 Unprocessable Entity` | Resource fields fail validation (`name`/`email`, `title`/`body`, or `title`/`url`) |
 | `429 Too Many Requests` | Client exceeded a rate limit; see `Retry-After` |
 | `500 Internal Server Error` | Unexpected server error |
 
@@ -118,4 +141,4 @@ Each client IP may send 300 requests per minute, and at most 10 of them may be `
 
 Every response carries `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and Fiber helmet's other default headers.
 
-See the [route registration](../internal/adapters/http/routes/user_route.go), [handler](../internal/adapters/http/handlers/user_handlers.go), and [HTTP bootstrap](../internal/bootstrap/api.go) for the request and error handling.
+See the user [routes](../internal/adapters/http/routes/user_route.go) and [handler](../internal/adapters/http/handlers/user_handlers.go), journal [handlers and routes](../internal/modules/journal/adapters/handlers/handler.go), reading list [handlers and routes](../internal/modules/reading_list/adapters/handlers/handler.go), and [HTTP bootstrap](../internal/adapters/bootstrap/api.go) for request and error handling.

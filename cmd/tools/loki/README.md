@@ -15,7 +15,7 @@ APP_LOG_LOKI_ENABLED=true APP_LOG_LOKI_URL=http://localhost:3100 go run ./cmd/ap
 Grafana listens on <http://localhost:3001> so `cmd/api` can remain on `:3000`. Loki's data source is provisioned automatically. In Grafana **Explore**, choose **Loki** and query:
 
 - `{app="golang-hexagonal-base"}` for logs pushed by `cmd/api`
-- `{job="docker"}` for container logs collected by Alloy
+- `{job="docker"}` for container logs collected by Alloy. JSON lines (zap output from `cmd/api` in a container) also get `level`, `service`, and `environment` labels, for example `{job="docker", service="golang-hexagonal-base", level="error"}`
 
 Loki readiness is at <http://localhost:3100/ready>; Alloy's UI is at <http://localhost:12345>.
 

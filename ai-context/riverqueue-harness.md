@@ -48,9 +48,10 @@ Suggested structure (adapt to existing conventions):
 cmd/api/                     # HTTP entry point
 cmd/worker/                  # optional separate worker process
 internal/modules/<module>/domain/
-internal/modules/<module>/application/
-internal/modules/<module>/adapter/inbound/river/
-internal/modules/<module>/adapter/outbound/river/
+internal/modules/<module>/ports/
+internal/modules/<module>/services/
+internal/modules/<module>/adapters/inbound/river/
+internal/modules/<module>/adapters/outbound/river/
 internal/platform/river/     # client, config, registration, lifecycle
 migrations/                 # application and River migration orchestration
 tests/integration/

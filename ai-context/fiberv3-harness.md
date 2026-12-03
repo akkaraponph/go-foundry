@@ -79,6 +79,29 @@ Bind input sources explicitly. Avoid merging unrelated sources through `Bind().A
 
 Use dedicated request and response DTOs. Never bind untrusted input directly into persistence entities.
 
+Keep the DTOs in a `dto` package next to the handlers (for example
+`internal/modules/<module>/adapters/handlers/dto`, and
+`internal/adapters/http/handlers/dto` for users):
+
+- `request.go` / `dto.go` holds request structs. Use pointer fields (and
+  `tenanthttp.StrictBool`) where an omitted value must differ from an empty or
+  zero one. Validation and error mapping stay in handlers and services.
+- Response structs live beside a `XFromDomain(domain.X) XResponse` mapper, so
+  handlers never build JSON shapes inline and domain types never leak into the
+  response.
+- `dto` may import `tenanthttp` and the module's `domain`; it must not import
+  services, ports, GORM, or `fiber`.
+
+Write responses only through `internal/platform/httpresponse`:
+
+- `OK`, `Created`, `OKWithMetadata`, `NoContent`, and `Error` for single
+  resources and errors.
+- For lists, call `httpresponse.PageMapped(c, items, dto.XFromDomain, message,
+  page, pageSize)`, or `PageMappedWithCount(..., count)` when the service
+  returns a scoped total. They map with `MapSlice`, which never returns nil, so
+  an empty list marshals as `[]`. Do not hand-write a `make`/`append` mapping
+  loop in a handler.
+
 Validate required fields, lengths, ranges, formats and business constraints. Configure `StructValidator` when centralized structural validation is appropriate.
 
 Explicitly enforce supported content types. Reject malformed or unsupported request bodies.

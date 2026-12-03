@@ -9,20 +9,20 @@ it does not change user state.
 
 ## Boundaries and wiring
 
-- `internal/core/ports.UserCreatedPublisher` is the narrow outbound port used
+- `internal/modules/core/ports.UserCreatedPublisher` is the narrow outbound port used
   by the user service. The service retains its `mo.Result[domain.User]` return
   contract.
-- `internal/modules/user/domain/events.UserCreated` owns the event name and
+- `internal/modules/core/domain/events.UserCreated` owns the event name and
   minimal payload. It carries only `UserID`, never email or other personal data.
-- `internal/modules/user/adapter/events.Publisher` translates that fact to an
+- `internal/adapters/events.Publisher` translates that fact to an
   `internal/platform/eventbus.Event` and publishes it. `LogUserCreated` is the
   first observer.
-- `internal/bootstrap.NewAPI` creates one bus, registers the observer once
+- `internal/adapters/bootstrap.NewAPI` creates one bus, registers the observer once
   before serving requests, injects the publisher, and closes the bus from
   Fiber's post-shutdown hook.
 
 The write in the current user repository is an atomic in-memory operation.
-The service publishes only after `Create` returns successfully. If a database
+The service publishes only after `CreateUser` returns successfully. If a database
 replaces the repository, establish the outermost commit boundary before
 claiming that the event follows a committed transaction.
 
@@ -51,7 +51,7 @@ the post-shutdown hook closes the bus. Do not close it before request draining.
 Run from the module root:
 
 ```sh
-go test -count=1 ./internal/platform/eventbus ./internal/modules/user/adapter/events ./internal/core/services ./internal/bootstrap
+go test -count=1 ./internal/platform/eventbus ./internal/adapters/events ./internal/modules/core/services ./internal/adapters/bootstrap
 go test -race -count=1 ./...
 go vet ./...
 go build ./...
