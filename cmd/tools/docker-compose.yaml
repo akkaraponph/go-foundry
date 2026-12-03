@@ -1,0 +1,6 @@
+name: golang-hexagonal-base-tools
+
+include:
+  - path: ./postgresql/docker-compose.yaml
+  - path: ./loki/docker-compose.yaml
+  - path: ./redpanda/docker-compose.yaml
