@@ -66,6 +66,7 @@ the task before editing:
 
 | Task | Read |
 | --- | --- |
+| Module boundaries, domain/ports/services/adapters, adding a business feature | `ai-context/module-harness.md` |
 | HTTP handlers, routes, middleware, DTOs, Fiber behavior | `ai-context/fiberv3-harness.md` |
 | PostgreSQL, GORM, queries, migrations, DB performance | `ai-context/gorm-harness.md` |
 | `UnitOfWork`, `store.Work`, tenant scoping (`helpers.BindTenant`), transactions in services and repositories | `ai-context/store-transactor-harness.md` |
