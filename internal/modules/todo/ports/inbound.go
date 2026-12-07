@@ -17,6 +17,7 @@ type TenantTodoService interface {
 	Create(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, input TodoInput) mo.Result[coredomain.Todo]
 	GetByID(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, id string) mo.Result[coredomain.Todo]
 	List(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, page, pageSize int) mo.Result[TodoPage]
+	ListFiltered(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, filter TodoFilter, page, pageSize int) mo.Result[TodoPage]
 	Update(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, id string, input TodoInput) mo.Result[coredomain.Todo]
 	Delete(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, id string) mo.Result[struct{}]
 }

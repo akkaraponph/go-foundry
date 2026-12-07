@@ -14,24 +14,40 @@ type TodoRequest struct {
 	Title       *string              `json:"title"`
 	Description string               `json:"description"`
 	Completed   httputils.StrictBool `json:"completed"`
+	AssigneeID  *string              `json:"assignee_id"`
+	DueAt       *string              `json:"due_at"`
 }
 
 // TodoResponse is a todo as returned to clients.
 type TodoResponse struct {
-	ID          string    `json:"id"`
-	Title       string    `json:"title"`
-	Description string    `json:"description"`
-	Completed   bool      `json:"completed"`
-	CreatedAt   time.Time `json:"created_at"`
+	ID          string     `json:"id"`
+	Title       string     `json:"title"`
+	Description string     `json:"description"`
+	Completed   bool       `json:"completed"`
+	AssigneeID  *string    `json:"assignee_id"`
+	DueAt       *time.Time `json:"due_at"`
+	CreatedAt   time.Time  `json:"created_at"`
 }
 
 // TodoFromDomain maps a todo to its response.
 func TodoFromDomain(t coredomain.Todo) TodoResponse {
+	var assigneeID *string
+	if t.AssigneeID != nil {
+		id := *t.AssigneeID
+		assigneeID = &id
+	}
+	var dueAt *time.Time
+	if t.DueAt != nil {
+		utc := t.DueAt.UTC()
+		dueAt = &utc
+	}
 	return TodoResponse{
 		ID:          t.ID,
 		Title:       t.Title,
 		Description: t.Description,
 		Completed:   t.Completed,
+		AssigneeID:  assigneeID,
+		DueAt:       dueAt,
 		CreatedAt:   t.CreatedAt,
 	}
 }

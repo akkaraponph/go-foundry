@@ -11,8 +11,10 @@ import (
 type TenantTodoRepository interface {
 	CreateTodo(ctx context.Context, tenantID coreports.TenantID, todo coredomain.Todo) error
 	GetTodoByID(ctx context.Context, tenantID coreports.TenantID, id string) (coredomain.Todo, error)
-	ListTodos(ctx context.Context, tenantID coreports.TenantID, page, pageSize int) ([]coredomain.Todo, error)
-	CountTodos(ctx context.Context, tenantID coreports.TenantID) (int, error)
+	ListTodos(ctx context.Context, tenantID coreports.TenantID, filter TodoFilter, page, pageSize int) ([]coredomain.Todo, error)
+	CountTodos(ctx context.Context, tenantID coreports.TenantID, filter TodoFilter) (int, error)
 	UpdateTodo(ctx context.Context, tenantID coreports.TenantID, todo coredomain.Todo) error
 	DeleteTodo(ctx context.Context, tenantID coreports.TenantID, id string) error
+	LockActiveAssignee(ctx context.Context, tenantID coreports.TenantID, assigneeID coreports.UserID) (bool, error)
+	UnassignMemberTodos(ctx context.Context, tenantID coreports.TenantID, assigneeID coreports.UserID) error
 }

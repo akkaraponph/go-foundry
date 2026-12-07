@@ -45,7 +45,7 @@ Todos, journal entries, and reading list items share one shape of request. Write
 
 | Resource | Fields | Validation |
 | --- | --- | --- |
-| Todo | `title`, `description`, `completed` | `title` required, up to 200 bytes. `description` optional, up to 2,000 bytes. `completed` defaults to `false`; `null` is rejected. |
+| Todo | `title`, `description`, `completed`, `assignee_id`, `due_at` | `title` required, up to 200 bytes. `description` optional, up to 2,000 bytes. `completed` defaults to `false`; `null` is rejected. `assignee_id` optional (`string` or `null`), must be an active member of the workspace when non-null. `due_at` optional (`RFC 3339` timestamp or `null`), normalized to UTC. Removing a workspace member atomically unassigns their todos in that workspace. |
 | Journal entry | `title`, `body` | Both required after trimming. `title` up to 200 bytes, `body` up to 10,000 bytes. |
 | Reading list item | `title`, `url`, `read` | `title` required, up to 200 bytes. `url` required, up to 2,048 bytes, an absolute `http` or `https` URL with a hostname and no credentials. `read` defaults to `false`. |
 
@@ -55,7 +55,7 @@ curl -fsS -X POST "http://localhost:3000/workspaces/$WORKSPACE_ID/journal-entrie
   --data '{"title":"Monday","body":"Wrote a draft."}'
 ```
 
-Lists accept `page` (default `1`, at least `1`) and `page_size` (default `20`, `1` to `100`) and reject other query parameters with `400`. Items appear in ascending ID order, a page past the end returns an empty `data` array, and `metadata.pagination` reports `page`, `page_size`, and `count`, the workspace's total number of records. Each resource keeps its data per workspace: another workspace's IDs return `404`. Data is stored durably in PostgreSQL.
+Lists accept `page` (default `1`, at least `1`) and `page_size` (default `20`, `1` to `100`) and reject unknown query parameters with `400`. `GET /workspaces/{workspaceID}/todos` also accepts optional filter query parameters: `assignee_id` (non-blank user ID), `unassigned` (`true`/`false`), `completed` (`true`/`false`), `due_before` (RFC 3339, `due_at <= due_before`), `due_after` (RFC 3339, `due_at >= due_after`), and `has_due_date` (`true`/`false`). Contradictory combinations (`assignee_id` with `unassigned=true`, `has_due_date=false` with `due_before`/`due_after`, or `due_after > due_before`) are rejected with `400`. Items appear in ascending ID order, a page past the end returns an empty `data` array, and `metadata.pagination` reports `page`, `page_size`, and `count`, the total number of records matching the active filters in the workspace. Each resource keeps its data per workspace: another workspace's IDs return `404`. Data is stored durably in PostgreSQL.
 
 ## Errors
 

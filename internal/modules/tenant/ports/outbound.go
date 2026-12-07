@@ -22,3 +22,9 @@ type TenantRepository interface {
 	ListActiveMembers(ctx context.Context, tenantID TenantID, page, pageSize int) ([]domain.Membership, error)
 	CountActiveMembers(ctx context.Context, tenantID TenantID) (int, error)
 }
+
+// MemberRemovalCleanup clears workspace resource assignments held by a removed
+// member inside the caller's tenant-bound UnitOfWork transaction.
+type MemberRemovalCleanup interface {
+	UnassignMemberTodos(ctx context.Context, tenantID TenantID, userID UserID) error
+}

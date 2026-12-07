@@ -146,6 +146,7 @@ paths:
       tags: [Members]
       operationId: removeMember
       summary: Remove a member (owner or admin)
+      description: Deactivates the workspace membership and atomically unassigns any todos in that workspace assigned to the removed member.
       security: [{ bearerAuth: [] }]
       responses:
         '204': { $ref: '#/components/responses/NoContent' }
@@ -187,8 +188,20 @@ paths:
       tags: [Todos]
       operationId: listTodos
       summary: List workspace todos
+      description: >-
+        Returns workspace todos in ascending ID order, optionally filtered by
+        assignee, completion, and due date. metadata.pagination.count reflects
+        the total number of todos matching the active filters.
       security: [{ bearerAuth: [] }]
-      parameters: [{ $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/PageSize' }]
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+        - { $ref: '#/components/parameters/TodoAssigneeID' }
+        - { $ref: '#/components/parameters/TodoUnassigned' }
+        - { $ref: '#/components/parameters/TodoCompleted' }
+        - { $ref: '#/components/parameters/TodoDueBefore' }
+        - { $ref: '#/components/parameters/TodoDueAfter' }
+        - { $ref: '#/components/parameters/TodoHasDueDate' }
       responses:
         '200': { $ref: '#/components/responses/TodoPage' }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -471,6 +484,36 @@ components:
       name: page_size
       in: query
       schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    TodoAssigneeID:
+      name: assignee_id
+      in: query
+      description: Filter todos assigned to the given user ID. Trimmed; blank values are rejected with 400. Cannot be combined with unassigned=true.
+      schema: { type: string, minLength: 1 }
+    TodoUnassigned:
+      name: unassigned
+      in: query
+      description: Filter by assignment presence ("true" for unassigned todos, "false" for assigned todos). Cannot combine unassigned=true with assignee_id.
+      schema: { type: boolean }
+    TodoCompleted:
+      name: completed
+      in: query
+      description: Filter by completion state ("true" or "false").
+      schema: { type: boolean }
+    TodoDueBefore:
+      name: due_before
+      in: query
+      description: Filter todos with due_at <= due_before (RFC 3339 timestamp, normalized to UTC). Cannot be combined with has_due_date=false or due_after > due_before.
+      schema: { type: string, format: date-time }
+    TodoDueAfter:
+      name: due_after
+      in: query
+      description: Filter todos with due_at >= due_after (RFC 3339 timestamp, normalized to UTC). Cannot be combined with has_due_date=false or due_after > due_before.
+      schema: { type: string, format: date-time }
+    TodoHasDueDate:
+      name: has_due_date
+      in: query
+      description: Filter by due date presence ("true" for todos with due_at set, "false" for todos without due_at). Cannot combine has_due_date=false with due_before or due_after.
+      schema: { type: boolean }
   schemas:
     Envelope:
       type: object
@@ -541,6 +584,8 @@ components:
         title: { type: string, description: Trimmed and non-blank; maximum 200 UTF-8 bytes., x-max-bytes: 200 }
         description: { type: string, description: Trimmed; maximum 2000 UTF-8 bytes., x-max-bytes: 2000, default: '' }
         completed: { type: boolean, default: false, description: Null is rejected. }
+        assignee_id: { type: [string, 'null'], description: Optional active workspace member user ID; omitted or null leaves the todo unassigned (and clears any existing assignee on PUT). Blank strings or non-active members are rejected with 422. }
+        due_at: { type: [string, 'null'], format: date-time, description: Optional RFC 3339 timestamp with timezone offset, stored and returned in UTC; omitted or null leaves the due date unset (and clears it on PUT). }
     JournalRequest:
       type: object
       additionalProperties: false
@@ -583,12 +628,14 @@ components:
         previous_owner_role: { type: string, enum: [admin] }
     Todo:
       type: object
-      required: [id, title, description, completed, created_at]
+      required: [id, title, description, completed, assignee_id, due_at, created_at]
       properties:
         id: { type: string }
         title: { type: string }
         description: { type: string }
         completed: { type: boolean }
+        assignee_id: { type: [string, 'null'] }
+        due_at: { type: [string, 'null'], format: date-time }
         created_at: { type: string, format: date-time }
     JournalEntry:
       type: object

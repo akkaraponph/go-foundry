@@ -18,21 +18,34 @@ var _ ports.WorkspaceService = (*WorkspaceApplicationService)(nil)
 
 // WorkspaceApplicationService implements workspace authorization, discovery, and membership lifecycle rules.
 type WorkspaceApplicationService struct {
-	repo   ports.TenantRepository
-	uow    *store.UnitOfWork
-	logger *slog.Logger
+	repo    ports.TenantRepository
+	uow     *store.UnitOfWork
+	cleanup ports.MemberRemovalCleanup
+	logger  *slog.Logger
 }
 
 // NewWorkspaceApplicationService constructs a tenant application service.
 func NewWorkspaceApplicationService(repo ports.TenantRepository, uow *store.UnitOfWork, logger ...*slog.Logger) ports.WorkspaceService {
+	return NewWorkspaceApplicationServiceWithCleanup(repo, uow, nil, logger...)
+}
+
+// NewWorkspaceApplicationServiceWithCleanup constructs a tenant application
+// service that runs cleanup inside the member-removal transaction.
+func NewWorkspaceApplicationServiceWithCleanup(
+	repo ports.TenantRepository,
+	uow *store.UnitOfWork,
+	cleanup ports.MemberRemovalCleanup,
+	logger ...*slog.Logger,
+) ports.WorkspaceService {
 	log := helpers.WithLogger()
 	if len(logger) > 0 && logger[0] != nil {
 		log = logger[0]
 	}
 	s := &WorkspaceApplicationService{
-		repo:   repo,
-		uow:    uow,
-		logger: log,
+		repo:    repo,
+		uow:     uow,
+		cleanup: cleanup,
+		logger:  log,
 	}
 	return s
 }
@@ -393,6 +406,15 @@ func (s *WorkspaceApplicationService) RemoveMember(ctx context.Context, actor po
 		}
 		if err := s.repo.DeactivateMembership(txCtx, parsedTenant, parsedTarget); err != nil {
 			return err
+		}
+		if s.cleanup != nil {
+			scopedCtx, err := helpers.BindTenant(txCtx, s.uow, ports.Access{TenantID: parsedTenant, ActorID: parsedActor})
+			if err != nil {
+				return err
+			}
+			if err := s.cleanup.UnassignMemberTodos(scopedCtx, parsedTenant, parsedTarget); err != nil {
+				return err
+			}
 		}
 		return nil
 	}); err != nil {

@@ -55,9 +55,9 @@ func TestModelsSchema(t *testing.T) {
 			}},
 		{&Todo{}, "todos",
 			[]string{"id"},
-			[]string{"id", "tenant_id", "title", "description", "completed", "created_at"},
-			[]string{"tenant_id"},
-			[]string{"chk_todos_id", "chk_todos_title"}},
+			[]string{"id", "tenant_id", "title", "description", "completed", "assignee_id", "due_at", "created_at"},
+			[]string{"tenant_id", "assignee_id", "due_at"},
+			[]string{"chk_todos_id", "chk_todos_title", "chk_todos_assignee_id"}},
 		{&JournalEntry{}, "journal_entries",
 			[]string{"id"},
 			[]string{"id", "tenant_id", "title", "body", "created_at"},
@@ -131,5 +131,37 @@ func TestReadingListURLCheckRejectsUserinfo(t *testing.T) {
 	chk := parse(t, &ReadingListItem{}).ParseCheckConstraints()["chk_reading_list_items_url"]
 	if !strings.Contains(chk.Constraint, "[^/?#@]+([/?#]|$)") {
 		t.Fatalf("url check = %q, want host anchored to reject userinfo", chk.Constraint)
+	}
+}
+
+func TestTodoFilterIndexes(t *testing.T) {
+	s := parse(t, &Todo{})
+	want := map[string]struct {
+		cols  []string
+		where string
+	}{
+		"idx_todos_tenant_assignee_id":  {cols: []string{"tenant_id", "assignee_id", "id"}, where: "assignee_id IS NOT NULL"},
+		"idx_todos_tenant_completed_id": {cols: []string{"tenant_id", "completed", "id"}, where: ""},
+		"idx_todos_tenant_due_at_id":    {cols: []string{"tenant_id", "due_at", "id"}, where: "due_at IS NOT NULL"},
+	}
+	parsed := make(map[string]*schema.Index)
+	for _, idx := range s.ParseIndexes() {
+		parsed[idx.Name] = idx
+	}
+	for name, spec := range want {
+		idx, ok := parsed[name]
+		if !ok {
+			t.Fatalf("missing index %s", name)
+		}
+		var cols []string
+		for _, f := range idx.Fields {
+			cols = append(cols, f.DBName)
+		}
+		if !slices.Equal(cols, spec.cols) {
+			t.Fatalf("index %s columns = %v, want %v", name, cols, spec.cols)
+		}
+		if idx.Where != spec.where {
+			t.Fatalf("index %s where = %q, want %q", name, idx.Where, spec.where)
+		}
 	}
 }

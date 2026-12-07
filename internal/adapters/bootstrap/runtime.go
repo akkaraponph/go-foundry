@@ -85,7 +85,10 @@ func newRuntime(ctx context.Context, dbCfg configs.Database, logger *slog.Logger
 	}
 
 	uow := store.NewUnitOfWork(db)
-	workspaces := tenantservices.NewWorkspaceApplicationService(tenantpg.NewWorkspaceRepository(uow), uow, logger)
+	todoRepo := todopg.NewTodoRepository(uow)
+	workspaces := tenantservices.NewWorkspaceApplicationServiceWithCleanup(
+		tenantpg.NewWorkspaceRepository(uow), uow, todoRepo, logger,
+	)
 	workspaceAuth := coreports.WorkspaceAuthorizer(workspaces)
 	return &runtime{
 		db:         db,
@@ -95,7 +98,7 @@ func newRuntime(ctx context.Context, dbCfg configs.Database, logger *slog.Logger
 		users: coreservices.NewUserServiceWithOutboxPublisher(
 			userpg.NewUserRepository(uow), userpg.NewOutboxRepository(uow), uow, eventsadapter.Publisher{Bus: bus}, logger,
 		),
-		todos:   todoservices.NewTodoService(workspaceAuth, uow, todopg.NewTodoRepository(uow)),
+		todos:   todoservices.NewTodoService(workspaceAuth, uow, todoRepo),
 		journal: journalservices.NewJournalService(workspaceAuth, uow, journalpg.NewJournalEntryRepository(uow)),
 		reading: readingservices.NewReadingListService(workspaceAuth, uow, readingpg.NewReadingListRepository(uow)),
 	}, nil

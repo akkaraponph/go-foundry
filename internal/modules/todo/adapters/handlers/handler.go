@@ -2,14 +2,17 @@ package handlers
 
 import (
 	"context"
-	"go-foundry/internal/modules/todo/adapters/handlers/dto"
+	"strconv"
 	"strings"
+	"time"
 
 	middlewares "go-foundry/internal/adapters/http/middlewares"
 	httputils "go-foundry/internal/adapters/http/utils"
 	coreports "go-foundry/internal/modules/core/ports"
+	"go-foundry/internal/modules/todo/adapters/handlers/dto"
 	"go-foundry/internal/modules/todo/ports"
 	"go-foundry/internal/platform/httpresponse"
+	"go-foundry/internal/shared/pagination"
 
 	"github.com/gofiber/fiber/v3"
 )
@@ -96,13 +99,13 @@ func (h *TodoHandler) List(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	page, pageSize, err := httputils.BindPagination(c)
+	filter, page, pageSize, err := bindTodoListQuery(c)
 	if err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(c.Context(), httputils.RequestTimeout)
 	defer cancel()
-	result, err := h.todos.List(ctx, actor, coreports.TenantID(wsID), page, pageSize).Get()
+	result, err := h.todos.ListFiltered(ctx, actor, coreports.TenantID(wsID), filter, page, pageSize).Get()
 	if err != nil {
 		return err
 	}
@@ -177,9 +180,133 @@ func (h *TodoHandler) validateTodoInput(
 		}
 		return ports.TodoInput{}, fiber.NewError(fiber.StatusUnprocessableEntity, "invalid todo title or description")
 	}
+	var assigneeID *string
+	if req.AssigneeID != nil {
+		trimmed := strings.TrimSpace(*req.AssigneeID)
+		if trimmed == "" {
+			if _, authErr := h.auth.Require(ctx, actor, wsID, coreports.PermissionResourcesWrite); authErr != nil {
+				return ports.TodoInput{}, authErr
+			}
+			return ports.TodoInput{}, fiber.NewError(fiber.StatusUnprocessableEntity, "invalid todo assignee")
+		}
+		cloned := strings.Clone(trimmed)
+		assigneeID = &cloned
+	}
+	var dueAt *time.Time
+	if req.DueAt != nil {
+		rawDue := strings.TrimSpace(*req.DueAt)
+		parsed, err := time.Parse(time.RFC3339Nano, rawDue)
+		if rawDue == "" || err != nil {
+			if _, authErr := h.auth.Require(ctx, actor, wsID, coreports.PermissionResourcesWrite); authErr != nil {
+				return ports.TodoInput{}, authErr
+			}
+			return ports.TodoInput{}, fiber.NewError(fiber.StatusUnprocessableEntity, "invalid todo due_at")
+		}
+		utc := parsed.UTC()
+		dueAt = &utc
+	}
 	return ports.TodoInput{
 		Title:       strings.Clone(title),
 		Description: strings.Clone(desc),
 		Completed:   bool(req.Completed),
+		AssigneeID:  assigneeID,
+		DueAt:       dueAt,
 	}, nil
+}
+
+func bindTodoListQuery(c fiber.Ctx) (ports.TodoFilter, int, int, error) {
+	queries := c.Queries()
+	for name := range queries {
+		switch name {
+		case "page", "page_size", "assignee_id", "unassigned", "completed", "due_before", "due_after", "has_due_date":
+		default:
+			return ports.TodoFilter{}, 0, 0, fiber.NewError(fiber.StatusBadRequest, "unknown query parameter")
+		}
+	}
+
+	page, pageSize := 1, pagination.DefaultPageSize
+	if rawPage, ok := queries["page"]; ok && rawPage != "" {
+		parsed, err := strconv.Atoi(rawPage)
+		if err != nil || parsed < 1 {
+			return ports.TodoFilter{}, 0, 0, fiber.NewError(fiber.StatusBadRequest, "invalid page")
+		}
+		page = parsed
+	}
+	if rawSize, ok := queries["page_size"]; ok && rawSize != "" {
+		parsed, err := strconv.Atoi(rawSize)
+		if err != nil || parsed < 1 || parsed > pagination.MaxPageSize {
+			return ports.TodoFilter{}, 0, 0, fiber.NewError(fiber.StatusBadRequest, "invalid page size")
+		}
+		pageSize = parsed
+	}
+
+	var filter ports.TodoFilter
+	if rawAssignee, ok := queries["assignee_id"]; ok {
+		trimmed := strings.TrimSpace(rawAssignee)
+		if trimmed == "" {
+			return ports.TodoFilter{}, 0, 0, fiber.NewError(fiber.StatusBadRequest, "invalid assignee_id filter")
+		}
+		cloned := strings.Clone(trimmed)
+		filter.AssigneeID = &cloned
+	}
+	if rawUnassigned, ok := queries["unassigned"]; ok {
+		parsed, ok := parseStrictBoolQuery(rawUnassigned)
+		if !ok {
+			return ports.TodoFilter{}, 0, 0, fiber.NewError(fiber.StatusBadRequest, "invalid unassigned filter")
+		}
+		filter.Unassigned = &parsed
+	}
+	if rawCompleted, ok := queries["completed"]; ok {
+		parsed, ok := parseStrictBoolQuery(rawCompleted)
+		if !ok {
+			return ports.TodoFilter{}, 0, 0, fiber.NewError(fiber.StatusBadRequest, "invalid completed filter")
+		}
+		filter.Completed = &parsed
+	}
+	if rawHasDue, ok := queries["has_due_date"]; ok {
+		parsed, ok := parseStrictBoolQuery(rawHasDue)
+		if !ok {
+			return ports.TodoFilter{}, 0, 0, fiber.NewError(fiber.StatusBadRequest, "invalid has_due_date filter")
+		}
+		filter.HasDueDate = &parsed
+	}
+	if rawBefore, ok := queries["due_before"]; ok {
+		parsed, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(rawBefore))
+		if err != nil {
+			return ports.TodoFilter{}, 0, 0, fiber.NewError(fiber.StatusBadRequest, "invalid due_before filter")
+		}
+		utc := parsed.UTC()
+		filter.DueBefore = &utc
+	}
+	if rawAfter, ok := queries["due_after"]; ok {
+		parsed, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(rawAfter))
+		if err != nil {
+			return ports.TodoFilter{}, 0, 0, fiber.NewError(fiber.StatusBadRequest, "invalid due_after filter")
+		}
+		utc := parsed.UTC()
+		filter.DueAfter = &utc
+	}
+
+	if filter.AssigneeID != nil && filter.Unassigned != nil && *filter.Unassigned {
+		return ports.TodoFilter{}, 0, 0, fiber.NewError(fiber.StatusBadRequest, "cannot combine assignee_id with unassigned=true")
+	}
+	if filter.HasDueDate != nil && !*filter.HasDueDate && (filter.DueBefore != nil || filter.DueAfter != nil) {
+		return ports.TodoFilter{}, 0, 0, fiber.NewError(fiber.StatusBadRequest, "cannot combine has_due_date=false with due_before or due_after")
+	}
+	if filter.DueAfter != nil && filter.DueBefore != nil && filter.DueAfter.After(*filter.DueBefore) {
+		return ports.TodoFilter{}, 0, 0, fiber.NewError(fiber.StatusBadRequest, "due_after must not be after due_before")
+	}
+
+	return filter, page, pageSize, nil
+}
+
+func parseStrictBoolQuery(raw string) (bool, bool) {
+	switch raw {
+	case "true":
+		return true, true
+	case "false":
+		return false, true
+	default:
+		return false, false
+	}
 }
