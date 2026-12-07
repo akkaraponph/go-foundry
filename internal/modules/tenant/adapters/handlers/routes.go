@@ -3,7 +3,7 @@ package handlers
 import "github.com/gofiber/fiber/v3"
 
 // RegisterRoutes mounts the workspace and membership endpoints on the router.
-func RegisterRoutes(router fiber.Router, h *HandlerDependencies) {
+func RegisterRoutes(router fiber.Router, h *WorkspaceHandler) {
 	router.Post("/workspaces", h.CreateWorkspace)
 	router.Get("/workspaces", h.ListWorkspaces)
 	router.Get("/workspaces/:workspaceID/members", h.ListMembers)

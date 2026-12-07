@@ -22,25 +22,25 @@ var (
 	errInvalidReadingID    = apperrors.Invalid("reading_list.invalid_id", "invalid reading list item id")
 )
 
-var _ ports.TenantItemService = (*TenantService)(nil)
+var _ ports.TenantItemService = (*ReadingListService)(nil)
 
-// TenantService implements workspace-isolated reading list item use cases.
-type TenantService struct {
+// ReadingListService implements workspace-isolated reading list item use cases.
+type ReadingListService struct {
 	auth ports.Authorizer
 	uow  *store.UnitOfWork
 	repo ports.TenantItemRepository
 }
 
-// NewTenantService constructs a tenant-scoped reading list service.
-func NewTenantService(auth ports.Authorizer, uow *store.UnitOfWork, repo ports.TenantItemRepository) ports.TenantItemService {
-	return &TenantService{
+// NewReadingListService constructs a tenant-scoped reading list service.
+func NewReadingListService(auth ports.Authorizer, uow *store.UnitOfWork, repo ports.TenantItemRepository) ports.TenantItemService {
+	return &ReadingListService{
 		auth: auth,
 		uow:  uow,
 		repo: repo,
 	}
 }
 
-func (s *TenantService) Create(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, input ports.ItemInput) mo.Result[domain.Item] {
+func (s *ReadingListService) Create(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, input ports.ItemInput) mo.Result[domain.Item] {
 	if err := ctx.Err(); err != nil {
 		return mo.Err[domain.Item](err)
 	}
@@ -69,7 +69,7 @@ func (s *TenantService) Create(ctx context.Context, actor coreports.UserID, tena
 	return mo.Ok(out)
 }
 
-func (s *TenantService) GetByID(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, id string) mo.Result[domain.Item] {
+func (s *ReadingListService) GetByID(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, id string) mo.Result[domain.Item] {
 	if err := ctx.Err(); err != nil {
 		return mo.Err[domain.Item](err)
 	}
@@ -99,7 +99,7 @@ func (s *TenantService) GetByID(ctx context.Context, actor coreports.UserID, ten
 	return mo.Ok(out)
 }
 
-func (s *TenantService) List(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, page, pageSize int) mo.Result[ports.ItemPage] {
+func (s *ReadingListService) List(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, page, pageSize int) mo.Result[ports.ItemPage] {
 	if err := ctx.Err(); err != nil {
 		return mo.Err[ports.ItemPage](err)
 	}
@@ -130,7 +130,7 @@ func (s *TenantService) List(ctx context.Context, actor coreports.UserID, tenant
 	return mo.Ok(out)
 }
 
-func (s *TenantService) Update(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, id string, input ports.ItemInput) mo.Result[domain.Item] {
+func (s *ReadingListService) Update(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, id string, input ports.ItemInput) mo.Result[domain.Item] {
 	if err := ctx.Err(); err != nil {
 		return mo.Err[domain.Item](err)
 	}
@@ -167,7 +167,7 @@ func (s *TenantService) Update(ctx context.Context, actor coreports.UserID, tena
 	return mo.Ok(out)
 }
 
-func (s *TenantService) Delete(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, id string) mo.Result[struct{}] {
+func (s *ReadingListService) Delete(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, id string) mo.Result[struct{}] {
 	if err := ctx.Err(); err != nil {
 		return mo.Err[struct{}](err)
 	}

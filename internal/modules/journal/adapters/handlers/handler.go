@@ -20,18 +20,18 @@ const (
 	maxBodyLength  = 10_000
 )
 
-// Handler serves workspace-scoped journal entry HTTP endpoints.
-type Handler struct {
+// JournalHandler serves workspace-scoped journal entry HTTP endpoints.
+type JournalHandler struct {
 	auth    ports.Authorizer
 	entries ports.TenantEntryService
 }
 
-// NewHandler constructs a workspace-scoped journal HTTP handler.
-func NewHandler(auth ports.Authorizer, entries ports.TenantEntryService) *Handler {
-	return &Handler{auth: auth, entries: entries}
+// NewJournalHandler constructs a workspace-scoped journal HTTP handler.
+func NewJournalHandler(auth ports.Authorizer, entries ports.TenantEntryService) *JournalHandler {
+	return &JournalHandler{auth: auth, entries: entries}
 }
 
-func (h *Handler) Create(c fiber.Ctx) error {
+func (h *JournalHandler) Create(c fiber.Ctx) error {
 	actor, wsID, err := actorAndWorkspace(c)
 	if err != nil {
 		return err
@@ -53,7 +53,7 @@ func (h *Handler) Create(c fiber.Ctx) error {
 	return httpresponse.Created(c, dto.EntryFromDomain(entry), "journal entry created")
 }
 
-func (h *Handler) GetByID(c fiber.Ctx) error {
+func (h *JournalHandler) GetByID(c fiber.Ctx) error {
 	actor, wsID, err := actorAndWorkspace(c)
 	if err != nil {
 		return err
@@ -71,7 +71,7 @@ func (h *Handler) GetByID(c fiber.Ctx) error {
 	return httpresponse.OK(c, dto.EntryFromDomain(entry), "journal entry retrieved")
 }
 
-func (h *Handler) List(c fiber.Ctx) error {
+func (h *JournalHandler) List(c fiber.Ctx) error {
 	actor, wsID, err := actorAndWorkspace(c)
 	if err != nil {
 		return err
@@ -89,7 +89,7 @@ func (h *Handler) List(c fiber.Ctx) error {
 	return httpresponse.PageMappedWithCount(c, result.Items, dto.EntryFromDomain, "journal entries retrieved", page, pageSize, result.Count)
 }
 
-func (h *Handler) Update(c fiber.Ctx) error {
+func (h *JournalHandler) Update(c fiber.Ctx) error {
 	actor, wsID, err := actorAndWorkspace(c)
 	if err != nil {
 		return err
@@ -115,7 +115,7 @@ func (h *Handler) Update(c fiber.Ctx) error {
 	return httpresponse.OK(c, dto.EntryFromDomain(entry), "journal entry updated")
 }
 
-func (h *Handler) Delete(c fiber.Ctx) error {
+func (h *JournalHandler) Delete(c fiber.Ctx) error {
 	actor, wsID, err := actorAndWorkspace(c)
 	if err != nil {
 		return err
@@ -147,7 +147,7 @@ func actorAndWorkspace(c fiber.Ctx) (coreports.UserID, coreports.TenantID, error
 // validateEntryInput validates a decoded body. It authorizes before reporting a
 // validation failure so a caller without write access learns nothing about
 // the payload rules. The returned strings are copies that outlive the handler.
-func (h *Handler) validateEntryInput(
+func (h *JournalHandler) validateEntryInput(
 	ctx context.Context,
 	actor coreports.UserID,
 	wsID coreports.TenantID,

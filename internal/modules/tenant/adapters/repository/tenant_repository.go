@@ -15,20 +15,20 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// TenantRepositoryImpl implements control-plane workspace and membership queries in PostgreSQL.
+// WorkspaceRepository implements control-plane workspace and membership queries in PostgreSQL.
 // It resolves its connection from uow's handle, so it always joins the
 // transaction uow.UnitOfWork opened.
-type TenantRepositoryImpl struct {
+type WorkspaceRepository struct {
 	uow *store.UnitOfWork
 }
 
-// NewRepository constructs a PostgreSQL control-plane repository bound to
+// NewWorkspaceRepository constructs a PostgreSQL control-plane repository bound to
 // uow's database handle.
-func NewRepository(uow *store.UnitOfWork) ports.TenantRepository {
-	return &TenantRepositoryImpl{uow: uow}
+func NewWorkspaceRepository(uow *store.UnitOfWork) ports.TenantRepository {
+	return &WorkspaceRepository{uow: uow}
 }
 
-func (r *TenantRepositoryImpl) UserExists(ctx context.Context, userID domain.UserID) (bool, error) {
+func (r *WorkspaceRepository) UserExists(ctx context.Context, userID domain.UserID) (bool, error) {
 	conn, _, err := store.Work(ctx, r.uow.DB())
 	if err != nil {
 		return false, err
@@ -41,7 +41,7 @@ func (r *TenantRepositoryImpl) UserExists(ctx context.Context, userID domain.Use
 	return count > 0, nil
 }
 
-func (r *TenantRepositoryImpl) CreateWorkspace(ctx context.Context, ws domain.Workspace, owner domain.Membership) error {
+func (r *WorkspaceRepository) CreateWorkspace(ctx context.Context, ws domain.Workspace, owner domain.Membership) error {
 	conn, inTx, err := store.Work(ctx, r.uow.DB())
 	if err != nil {
 		return err
@@ -71,7 +71,7 @@ func (r *TenantRepositoryImpl) CreateWorkspace(ctx context.Context, ws domain.Wo
 	return nil
 }
 
-func (r *TenantRepositoryImpl) GetWorkspace(ctx context.Context, tenantID domain.TenantID) (domain.Workspace, bool, error) {
+func (r *WorkspaceRepository) GetWorkspace(ctx context.Context, tenantID domain.TenantID) (domain.Workspace, bool, error) {
 	conn, _, err := store.Work(ctx, r.uow.DB())
 	if err != nil {
 		return domain.Workspace{}, false, err
@@ -86,7 +86,7 @@ func (r *TenantRepositoryImpl) GetWorkspace(ctx context.Context, tenantID domain
 	return toDomainWorkspace(row), true, nil
 }
 
-func (r *TenantRepositoryImpl) LockWorkspace(ctx context.Context, tenantID domain.TenantID) (domain.Workspace, bool, error) {
+func (r *WorkspaceRepository) LockWorkspace(ctx context.Context, tenantID domain.TenantID) (domain.Workspace, bool, error) {
 	conn, inTx, err := store.Work(ctx, r.uow.DB())
 	if err != nil {
 		return domain.Workspace{}, false, err
@@ -104,7 +104,7 @@ func (r *TenantRepositoryImpl) LockWorkspace(ctx context.Context, tenantID domai
 	return toDomainWorkspace(row), true, nil
 }
 
-func (r *TenantRepositoryImpl) GetMembership(ctx context.Context, tenantID domain.TenantID, userID domain.UserID) (domain.Membership, bool, error) {
+func (r *WorkspaceRepository) GetMembership(ctx context.Context, tenantID domain.TenantID, userID domain.UserID) (domain.Membership, bool, error) {
 	conn, _, err := store.Work(ctx, r.uow.DB())
 	if err != nil {
 		return domain.Membership{}, false, err
@@ -119,7 +119,7 @@ func (r *TenantRepositoryImpl) GetMembership(ctx context.Context, tenantID domai
 	return toDomainMembership(row), true, nil
 }
 
-func (r *TenantRepositoryImpl) SaveMembership(ctx context.Context, membership domain.Membership) error {
+func (r *WorkspaceRepository) SaveMembership(ctx context.Context, membership domain.Membership) error {
 	conn, inTx, err := store.Work(ctx, r.uow.DB())
 	if err != nil {
 		return err
@@ -144,7 +144,7 @@ func (r *TenantRepositoryImpl) SaveMembership(ctx context.Context, membership do
 	return nil
 }
 
-func (r *TenantRepositoryImpl) UpdateMembershipRole(ctx context.Context, tenantID domain.TenantID, userID domain.UserID, role domain.Role) (domain.Membership, error) {
+func (r *WorkspaceRepository) UpdateMembershipRole(ctx context.Context, tenantID domain.TenantID, userID domain.UserID, role domain.Role) (domain.Membership, error) {
 	conn, inTx, err := store.Work(ctx, r.uow.DB())
 	if err != nil {
 		return domain.Membership{}, err
@@ -171,7 +171,7 @@ func (r *TenantRepositoryImpl) UpdateMembershipRole(ctx context.Context, tenantI
 	return updated, nil
 }
 
-func (r *TenantRepositoryImpl) DeactivateMembership(ctx context.Context, tenantID domain.TenantID, userID domain.UserID) error {
+func (r *WorkspaceRepository) DeactivateMembership(ctx context.Context, tenantID domain.TenantID, userID domain.UserID) error {
 	conn, inTx, err := store.Work(ctx, r.uow.DB())
 	if err != nil {
 		return err
@@ -191,7 +191,7 @@ func (r *TenantRepositoryImpl) DeactivateMembership(ctx context.Context, tenantI
 	return nil
 }
 
-func (r *TenantRepositoryImpl) SwapOwnership(ctx context.Context, tenantID domain.TenantID, previousOwnerID, newOwnerID domain.UserID) error {
+func (r *WorkspaceRepository) SwapOwnership(ctx context.Context, tenantID domain.TenantID, previousOwnerID, newOwnerID domain.UserID) error {
 	conn, inTx, err := store.Work(ctx, r.uow.DB())
 	if err != nil {
 		return err
@@ -223,7 +223,7 @@ func (r *TenantRepositoryImpl) SwapOwnership(ctx context.Context, tenantID domai
 	return nil
 }
 
-func (r *TenantRepositoryImpl) ListCallerWorkspaces(ctx context.Context, userID domain.UserID, page, pageSize int) ([]domain.WorkspaceMembership, error) {
+func (r *WorkspaceRepository) ListCallerWorkspaces(ctx context.Context, userID domain.UserID, page, pageSize int) ([]domain.WorkspaceMembership, error) {
 	conn, _, err := store.Work(ctx, r.uow.DB())
 	if err != nil {
 		return nil, err
@@ -264,7 +264,7 @@ func (r *TenantRepositoryImpl) ListCallerWorkspaces(ctx context.Context, userID 
 	return result, nil
 }
 
-func (r *TenantRepositoryImpl) CountCallerWorkspaces(ctx context.Context, userID domain.UserID) (int, error) {
+func (r *WorkspaceRepository) CountCallerWorkspaces(ctx context.Context, userID domain.UserID) (int, error) {
 	conn, _, err := store.Work(ctx, r.uow.DB())
 	if err != nil {
 		return 0, err
@@ -283,7 +283,7 @@ func (r *TenantRepositoryImpl) CountCallerWorkspaces(ctx context.Context, userID
 	return int(count), nil
 }
 
-func (r *TenantRepositoryImpl) ListActiveMembers(ctx context.Context, tenantID domain.TenantID, page, pageSize int) ([]domain.Membership, error) {
+func (r *WorkspaceRepository) ListActiveMembers(ctx context.Context, tenantID domain.TenantID, page, pageSize int) ([]domain.Membership, error) {
 	conn, _, err := store.Work(ctx, r.uow.DB())
 	if err != nil {
 		return nil, err
@@ -306,7 +306,7 @@ func (r *TenantRepositoryImpl) ListActiveMembers(ctx context.Context, tenantID d
 	return result, nil
 }
 
-func (r *TenantRepositoryImpl) CountActiveMembers(ctx context.Context, tenantID domain.TenantID) (int, error) {
+func (r *WorkspaceRepository) CountActiveMembers(ctx context.Context, tenantID domain.TenantID) (int, error) {
 	conn, _, err := store.Work(ctx, r.uow.DB())
 	if err != nil {
 		return 0, err

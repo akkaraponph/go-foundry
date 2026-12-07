@@ -15,16 +15,16 @@ import (
 )
 
 // Handler serves workspace creation, discovery, and membership HTTP endpoints.
-type HandlerDependencies struct {
+type WorkspaceHandler struct {
 	workspaces ports.WorkspaceService
 }
 
-// NewHandler constructs a workspace HTTP handler.
-func NewHandler(workspaces ports.WorkspaceService) *HandlerDependencies {
-	return &HandlerDependencies{workspaces: workspaces}
+// NewWorkspaceHandler constructs a workspace HTTP handler.
+func NewWorkspaceHandler(workspaces ports.WorkspaceService) *WorkspaceHandler {
+	return &WorkspaceHandler{workspaces: workspaces}
 }
 
-func (h *HandlerDependencies) CreateWorkspace(c fiber.Ctx) error {
+func (h *WorkspaceHandler) CreateWorkspace(c fiber.Ctx) error {
 	actor, err := middlewares.ActorFromCtx(c)
 	if err != nil {
 		return err
@@ -45,7 +45,7 @@ func (h *HandlerDependencies) CreateWorkspace(c fiber.Ctx) error {
 	return httpresponse.Created(c, dto.WorkspaceFromDomain(created), "workspace created")
 }
 
-func (h *HandlerDependencies) ListWorkspaces(c fiber.Ctx) error {
+func (h *WorkspaceHandler) ListWorkspaces(c fiber.Ctx) error {
 	actor, err := middlewares.ActorFromCtx(c)
 	if err != nil {
 		return err
@@ -63,7 +63,7 @@ func (h *HandlerDependencies) ListWorkspaces(c fiber.Ctx) error {
 	return httpresponse.PageMappedWithCount(c, result.Items, dto.WorkspaceFromDomain, "workspaces retrieved", page, pageSize, result.Count)
 }
 
-func (h *HandlerDependencies) ListMembers(c fiber.Ctx) error {
+func (h *WorkspaceHandler) ListMembers(c fiber.Ctx) error {
 	actor, err := middlewares.ActorFromCtx(c)
 	if err != nil {
 		return err
@@ -85,7 +85,7 @@ func (h *HandlerDependencies) ListMembers(c fiber.Ctx) error {
 	return httpresponse.PageMappedWithCount(c, result.Items, dto.MemberFromDomain, "workspace members retrieved", page, pageSize, result.Count)
 }
 
-func (h *HandlerDependencies) AddMember(c fiber.Ctx) error {
+func (h *WorkspaceHandler) AddMember(c fiber.Ctx) error {
 	actor, err := middlewares.ActorFromCtx(c)
 	if err != nil {
 		return err
@@ -128,7 +128,7 @@ func (h *HandlerDependencies) AddMember(c fiber.Ctx) error {
 	return httpresponse.Created(c, dto.MemberFromDomain(member), "workspace member added")
 }
 
-func (h *HandlerDependencies) ChangeMemberRole(c fiber.Ctx) error {
+func (h *WorkspaceHandler) ChangeMemberRole(c fiber.Ctx) error {
 	actor, err := middlewares.ActorFromCtx(c)
 	if err != nil {
 		return err
@@ -166,7 +166,7 @@ func (h *HandlerDependencies) ChangeMemberRole(c fiber.Ctx) error {
 	return httpresponse.OK(c, dto.MemberFromDomain(updated), "workspace member role updated")
 }
 
-func (h *HandlerDependencies) RemoveMember(c fiber.Ctx) error {
+func (h *WorkspaceHandler) RemoveMember(c fiber.Ctx) error {
 	actor, err := middlewares.ActorFromCtx(c)
 	if err != nil {
 		return err
@@ -187,7 +187,7 @@ func (h *HandlerDependencies) RemoveMember(c fiber.Ctx) error {
 	return httpresponse.NoContent(c)
 }
 
-func (h *HandlerDependencies) TransferOwnership(c fiber.Ctx) error {
+func (h *WorkspaceHandler) TransferOwnership(c fiber.Ctx) error {
 	actor, err := middlewares.ActorFromCtx(c)
 	if err != nil {
 		return err

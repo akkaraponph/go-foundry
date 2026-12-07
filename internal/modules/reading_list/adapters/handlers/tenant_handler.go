@@ -19,19 +19,19 @@ const (
 	maxURLLength   = 2048
 )
 
-// TenantHandler serves workspace-scoped reading list HTTP endpoints.
-type TenantHandler struct {
+// ReadingListHandler serves workspace-scoped reading list HTTP endpoints.
+type ReadingListHandler struct {
 	auth  ports.Authorizer
 	items ports.TenantItemService
 }
 
-// NewTenantHandler constructs a workspace-scoped reading list HTTP handler.
-func NewTenantHandler(auth ports.Authorizer, items ports.TenantItemService) *TenantHandler {
-	return &TenantHandler{auth: auth, items: items}
+// NewReadingListHandler constructs a workspace-scoped reading list HTTP handler.
+func NewReadingListHandler(auth ports.Authorizer, items ports.TenantItemService) *ReadingListHandler {
+	return &ReadingListHandler{auth: auth, items: items}
 }
 
 // RegisterTenantRoutes mounts workspace-scoped reading list routes under /workspaces/:workspaceID/reading-list/items.
-func RegisterTenantRoutes(router fiber.Router, h *TenantHandler) {
+func RegisterTenantRoutes(router fiber.Router, h *ReadingListHandler) {
 	router.Get("/workspaces/:workspaceID/reading-list/items", h.List)
 	router.Post("/workspaces/:workspaceID/reading-list/items", h.Create)
 	router.Get("/workspaces/:workspaceID/reading-list/items/:id", h.GetByID)
@@ -39,7 +39,7 @@ func RegisterTenantRoutes(router fiber.Router, h *TenantHandler) {
 	router.Delete("/workspaces/:workspaceID/reading-list/items/:id", h.Delete)
 }
 
-func (h *TenantHandler) Create(c fiber.Ctx) error {
+func (h *ReadingListHandler) Create(c fiber.Ctx) error {
 	actor, err := middlewares.ActorFromCtx(c)
 	if err != nil {
 		return err
@@ -65,7 +65,7 @@ func (h *TenantHandler) Create(c fiber.Ctx) error {
 	return httpresponse.Created(c, dto.ItemFromDomain(item), "reading list item created")
 }
 
-func (h *TenantHandler) GetByID(c fiber.Ctx) error {
+func (h *ReadingListHandler) GetByID(c fiber.Ctx) error {
 	actor, err := middlewares.ActorFromCtx(c)
 	if err != nil {
 		return err
@@ -87,7 +87,7 @@ func (h *TenantHandler) GetByID(c fiber.Ctx) error {
 	return httpresponse.OK(c, dto.ItemFromDomain(item), "reading list item retrieved")
 }
 
-func (h *TenantHandler) List(c fiber.Ctx) error {
+func (h *ReadingListHandler) List(c fiber.Ctx) error {
 	actor, err := middlewares.ActorFromCtx(c)
 	if err != nil {
 		return err
@@ -109,7 +109,7 @@ func (h *TenantHandler) List(c fiber.Ctx) error {
 	return httpresponse.PageMappedWithCount(c, result.Items, dto.ItemFromDomain, "reading list items retrieved", page, pageSize, result.Count)
 }
 
-func (h *TenantHandler) Update(c fiber.Ctx) error {
+func (h *ReadingListHandler) Update(c fiber.Ctx) error {
 	actor, err := middlewares.ActorFromCtx(c)
 	if err != nil {
 		return err
@@ -139,7 +139,7 @@ func (h *TenantHandler) Update(c fiber.Ctx) error {
 	return httpresponse.OK(c, dto.ItemFromDomain(item), "reading list item updated")
 }
 
-func (h *TenantHandler) Delete(c fiber.Ctx) error {
+func (h *ReadingListHandler) Delete(c fiber.Ctx) error {
 	actor, err := middlewares.ActorFromCtx(c)
 	if err != nil {
 		return err
@@ -160,7 +160,7 @@ func (h *TenantHandler) Delete(c fiber.Ctx) error {
 	return httpresponse.NoContent(c)
 }
 
-func (h *TenantHandler) validateTenantItemInput(
+func (h *ReadingListHandler) validateTenantItemInput(
 	ctx context.Context,
 	actor coreports.UserID,
 	wsID coreports.TenantID,

@@ -95,7 +95,7 @@ func TestHandler_StatusMappingAndCorrelationHeader(t *testing.T) {
 	})
 	app.Use(httputils.CorrelationMiddleware())
 	app.Use("/workspaces", middlewares.ProvisionedJWTGuard(verifier, svc, nil))
-	handlers.RegisterRoutes(app, handlers.NewHandler(svc))
+	handlers.RegisterRoutes(app, handlers.NewWorkspaceHandler(svc))
 
 	tests := []struct {
 		name        string

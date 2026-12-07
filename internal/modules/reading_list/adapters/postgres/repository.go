@@ -15,24 +15,24 @@ import (
 	"gorm.io/gorm"
 )
 
-var _ ports.TenantItemRepository = (*Repository)(nil)
+var _ ports.TenantItemRepository = (*ReadingListRepository)(nil)
 
-// Repository persists tenant-scoped reading list items in PostgreSQL.
+// ReadingListRepository persists tenant-scoped reading list items in PostgreSQL.
 // Queries include the tenant ID as a filter.
-type Repository struct {
+type ReadingListRepository struct {
 	uow *store.UnitOfWork
 }
 
-// NewRepository constructs a PostgreSQL reading list repository bound to uow's database
+// NewReadingListRepository constructs a PostgreSQL reading list repository bound to uow's database
 // handle, so it always joins the transaction uow.UnitOfWork opened.
-func NewRepository(uow *store.UnitOfWork) ports.TenantItemRepository {
-	return &Repository{uow: uow}
+func NewReadingListRepository(uow *store.UnitOfWork) ports.TenantItemRepository {
+	return &ReadingListRepository{uow: uow}
 }
 
 // work returns the handle of the open transaction bound to tenantID. It fails
 // closed: outside a transaction, or in one bound to another tenant, it never
 // falls back to the unscoped root connection.
-func (r *Repository) work(ctx context.Context, tenantID coreports.TenantID) (*gorm.DB, error) {
+func (r *ReadingListRepository) work(ctx context.Context, tenantID coreports.TenantID) (*gorm.DB, error) {
 	tx, inTx, err := store.Work(ctx, r.uow.DB())
 	if err != nil {
 		return nil, err
@@ -46,7 +46,7 @@ func (r *Repository) work(ctx context.Context, tenantID coreports.TenantID) (*go
 	return tx, nil
 }
 
-func (r *Repository) CreateReadingListItem(ctx context.Context, tenantID coreports.TenantID, item domain.Item) error {
+func (r *ReadingListRepository) CreateReadingListItem(ctx context.Context, tenantID coreports.TenantID, item domain.Item) error {
 	tx, err := r.work(ctx, tenantID)
 	if err != nil {
 		return err
@@ -66,7 +66,7 @@ func (r *Repository) CreateReadingListItem(ctx context.Context, tenantID corepor
 	return nil
 }
 
-func (r *Repository) GetReadingListItemByID(ctx context.Context, tenantID coreports.TenantID, id string) (domain.Item, error) {
+func (r *ReadingListRepository) GetReadingListItemByID(ctx context.Context, tenantID coreports.TenantID, id string) (domain.Item, error) {
 	tx, err := r.work(ctx, tenantID)
 	if err != nil {
 		return domain.Item{}, err
@@ -84,7 +84,7 @@ func (r *Repository) GetReadingListItemByID(ctx context.Context, tenantID corepo
 	return toDomainItem(row), nil
 }
 
-func (r *Repository) ListReadingListItems(ctx context.Context, tenantID coreports.TenantID, page, pageSize int) ([]domain.Item, error) {
+func (r *ReadingListRepository) ListReadingListItems(ctx context.Context, tenantID coreports.TenantID, page, pageSize int) ([]domain.Item, error) {
 	tx, err := r.work(ctx, tenantID)
 	if err != nil {
 		return nil, err
@@ -107,7 +107,7 @@ func (r *Repository) ListReadingListItems(ctx context.Context, tenantID coreport
 	return items, nil
 }
 
-func (r *Repository) CountReadingListItems(ctx context.Context, tenantID coreports.TenantID) (int, error) {
+func (r *ReadingListRepository) CountReadingListItems(ctx context.Context, tenantID coreports.TenantID) (int, error) {
 	tx, err := r.work(ctx, tenantID)
 	if err != nil {
 		return 0, err
@@ -121,7 +121,7 @@ func (r *Repository) CountReadingListItems(ctx context.Context, tenantID corepor
 	return int(count), nil
 }
 
-func (r *Repository) UpdateReadingListItem(ctx context.Context, tenantID coreports.TenantID, item domain.Item) error {
+func (r *ReadingListRepository) UpdateReadingListItem(ctx context.Context, tenantID coreports.TenantID, item domain.Item) error {
 	tx, err := r.work(ctx, tenantID)
 	if err != nil {
 		return err
@@ -142,7 +142,7 @@ func (r *Repository) UpdateReadingListItem(ctx context.Context, tenantID corepor
 	return nil
 }
 
-func (r *Repository) DeleteReadingListItem(ctx context.Context, tenantID coreports.TenantID, id string) error {
+func (r *ReadingListRepository) DeleteReadingListItem(ctx context.Context, tenantID coreports.TenantID, id string) error {
 	tx, err := r.work(ctx, tenantID)
 	if err != nil {
 		return err

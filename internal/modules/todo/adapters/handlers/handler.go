@@ -19,19 +19,19 @@ const (
 	maxDescriptionLength = 2000
 )
 
-// Handler serves workspace-scoped todo HTTP endpoints.
-type Handler struct {
+// TodoHandler serves workspace-scoped todo HTTP endpoints.
+type TodoHandler struct {
 	auth  ports.Authorizer
 	todos ports.TenantTodoService
 }
 
-// NewHandler constructs a workspace-scoped todo HTTP handler.
-func NewHandler(auth ports.Authorizer, todos ports.TenantTodoService) *Handler {
-	return &Handler{auth: auth, todos: todos}
+// NewTodoHandler constructs a workspace-scoped todo HTTP handler.
+func NewTodoHandler(auth ports.Authorizer, todos ports.TenantTodoService) *TodoHandler {
+	return &TodoHandler{auth: auth, todos: todos}
 }
 
 // RegisterTenantRoutes mounts workspace-scoped todo routes under /workspaces/:workspaceID/todos.
-func RegisterTenantRoutes(router fiber.Router, h *Handler) {
+func RegisterTenantRoutes(router fiber.Router, h *TodoHandler) {
 	router.Get("/workspaces/:workspaceID/todos", h.List)
 	router.Post("/workspaces/:workspaceID/todos", h.Create)
 	router.Get("/workspaces/:workspaceID/todos/:id", h.GetByID)
@@ -39,7 +39,7 @@ func RegisterTenantRoutes(router fiber.Router, h *Handler) {
 	router.Delete("/workspaces/:workspaceID/todos/:id", h.Delete)
 }
 
-func (h *Handler) Create(c fiber.Ctx) error {
+func (h *TodoHandler) Create(c fiber.Ctx) error {
 	actor, err := middlewares.ActorFromCtx(c)
 	if err != nil {
 		return err
@@ -65,7 +65,7 @@ func (h *Handler) Create(c fiber.Ctx) error {
 	return httpresponse.Created(c, dto.TodoFromDomain(created), "todo created")
 }
 
-func (h *Handler) GetByID(c fiber.Ctx) error {
+func (h *TodoHandler) GetByID(c fiber.Ctx) error {
 	actor, err := middlewares.ActorFromCtx(c)
 	if err != nil {
 		return err
@@ -87,7 +87,7 @@ func (h *Handler) GetByID(c fiber.Ctx) error {
 	return httpresponse.OK(c, dto.TodoFromDomain(todo), "todo retrieved")
 }
 
-func (h *Handler) List(c fiber.Ctx) error {
+func (h *TodoHandler) List(c fiber.Ctx) error {
 	actor, err := middlewares.ActorFromCtx(c)
 	if err != nil {
 		return err
@@ -109,7 +109,7 @@ func (h *Handler) List(c fiber.Ctx) error {
 	return httpresponse.PageMappedWithCount(c, result.Items, dto.TodoFromDomain, "todos retrieved", page, pageSize, result.Count)
 }
 
-func (h *Handler) Update(c fiber.Ctx) error {
+func (h *TodoHandler) Update(c fiber.Ctx) error {
 	actor, err := middlewares.ActorFromCtx(c)
 	if err != nil {
 		return err
@@ -139,7 +139,7 @@ func (h *Handler) Update(c fiber.Ctx) error {
 	return httpresponse.OK(c, dto.TodoFromDomain(updated), "todo updated")
 }
 
-func (h *Handler) Delete(c fiber.Ctx) error {
+func (h *TodoHandler) Delete(c fiber.Ctx) error {
 	actor, err := middlewares.ActorFromCtx(c)
 	if err != nil {
 		return err
@@ -160,7 +160,7 @@ func (h *Handler) Delete(c fiber.Ctx) error {
 	return httpresponse.NoContent(c)
 }
 
-func (h *Handler) validateTodoInput(
+func (h *TodoHandler) validateTodoInput(
 	ctx context.Context,
 	actor coreports.UserID,
 	wsID coreports.TenantID,

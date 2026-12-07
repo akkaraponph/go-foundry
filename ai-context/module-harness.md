@@ -151,12 +151,21 @@ Name receiver variables for their layer (`h`, `s`, `r`) and keep dependencies
 typed as the relevant interfaces. Continue to use resource-specific repository
 methods, such as `CreateReadingListItem`, rather than generic CRUD names.
 
-This convention is for new or intentionally updated code. Existing modules
-currently use names such as `journal.services.TenantService`,
-`journal.adapters/handlers.Handler`, and
-`reading_list.services.TenantService`; preserve those public/internal package
-contracts during unrelated changes. When changing an existing feature, follow
-its current names unless the task explicitly includes a naming migration.
+The Todo, Journal, Reading List and Workspace modules already follow this
+convention: `TodoHandler`/`NewTodoHandler`, `JournalService`/`NewJournalService`,
+`ReadingListRepository`/`NewReadingListRepository`, and so on. The Workspace
+control plane uses `WorkspaceApplicationService`, because `WorkspaceService`
+is the consumed port in `tenant/ports`; its repository is `WorkspaceRepository`
+and its handler `WorkspaceHandler`. Inbound methods stay concise when the
+consumed interface identifies the resource, while persistence port methods stay
+resource-specific.
+
+The former generic names (`Handler`, `NewHandler`, `TenantService`,
+`NewTenantService`, `Repository`, `NewRepository`, `TodoRepositoryImpl`,
+`TenantHandler`, `Service`, `HandlerDependencies`, `TenantRepositoryImpl`) remain
+as deprecated aliases and wrappers in each package's `compat.go`. New code must
+use the canonical names. Do not perform unrelated renames outside a task that
+includes a naming migration.
 
 ## Tenant-scoped use case example
 

@@ -22,25 +22,25 @@ var (
 	errInvalidID    = apperrors.Invalid("todo.invalid_id", "invalid todo id")
 )
 
-var _ ports.TenantTodoService = (*TenantService)(nil)
+var _ ports.TenantTodoService = (*TodoService)(nil)
 
-// TenantService implements workspace-isolated todo use cases.
-type TenantService struct {
+// TodoService implements workspace-isolated todo use cases.
+type TodoService struct {
 	auth ports.Authorizer
 	uow  *store.UnitOfWork
 	repo ports.TenantTodoRepository
 }
 
-// NewTenantService constructs a tenant-scoped todo service.
-func NewTenantService(auth ports.Authorizer, uow *store.UnitOfWork, repo ports.TenantTodoRepository) ports.TenantTodoService {
-	return &TenantService{
+// NewTodoService constructs a tenant-scoped todo service.
+func NewTodoService(auth ports.Authorizer, uow *store.UnitOfWork, repo ports.TenantTodoRepository) ports.TenantTodoService {
+	return &TodoService{
 		auth: auth,
 		uow:  uow,
 		repo: repo,
 	}
 }
 
-func (s *TenantService) Create(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, input ports.TodoInput) mo.Result[coredomain.Todo] {
+func (s *TodoService) Create(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, input ports.TodoInput) mo.Result[coredomain.Todo] {
 	if err := ctx.Err(); err != nil {
 		return mo.Err[coredomain.Todo](err)
 	}
@@ -69,7 +69,7 @@ func (s *TenantService) Create(ctx context.Context, actor coreports.UserID, tena
 	return mo.Ok(out)
 }
 
-func (s *TenantService) GetByID(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, id string) mo.Result[coredomain.Todo] {
+func (s *TodoService) GetByID(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, id string) mo.Result[coredomain.Todo] {
 	if err := ctx.Err(); err != nil {
 		return mo.Err[coredomain.Todo](err)
 	}
@@ -99,7 +99,7 @@ func (s *TenantService) GetByID(ctx context.Context, actor coreports.UserID, ten
 	return mo.Ok(out)
 }
 
-func (s *TenantService) List(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, page, pageSize int) mo.Result[ports.TodoPage] {
+func (s *TodoService) List(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, page, pageSize int) mo.Result[ports.TodoPage] {
 	if err := ctx.Err(); err != nil {
 		return mo.Err[ports.TodoPage](err)
 	}
@@ -130,7 +130,7 @@ func (s *TenantService) List(ctx context.Context, actor coreports.UserID, tenant
 	return mo.Ok(out)
 }
 
-func (s *TenantService) Update(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, id string, input ports.TodoInput) mo.Result[coredomain.Todo] {
+func (s *TodoService) Update(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, id string, input ports.TodoInput) mo.Result[coredomain.Todo] {
 	if err := ctx.Err(); err != nil {
 		return mo.Err[coredomain.Todo](err)
 	}
@@ -167,7 +167,7 @@ func (s *TenantService) Update(ctx context.Context, actor coreports.UserID, tena
 	return mo.Ok(out)
 }
 
-func (s *TenantService) Delete(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, id string) mo.Result[struct{}] {
+func (s *TodoService) Delete(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, id string) mo.Result[struct{}] {
 	if err := ctx.Err(); err != nil {
 		return mo.Err[struct{}](err)
 	}

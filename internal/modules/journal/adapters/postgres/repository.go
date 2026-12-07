@@ -17,23 +17,23 @@ import (
 	"gorm.io/gorm"
 )
 
-var _ ports.TenantEntryRepository = (*Repository)(nil)
+var _ ports.TenantEntryRepository = (*JournalEntryRepository)(nil)
 
-// Repository persists tenant-scoped journal entries in PostgreSQL. It holds the
+// JournalEntryRepository persists tenant-scoped journal entries in PostgreSQL. It holds the
 // unit of work only, so its handle always matches the service's transaction.
-type Repository struct {
+type JournalEntryRepository struct {
 	uow *store.UnitOfWork
 }
 
-// NewRepository constructs a PostgreSQL journal repository.
-func NewRepository(uow *store.UnitOfWork) ports.TenantEntryRepository {
-	return &Repository{uow: uow}
+// NewJournalEntryRepository constructs a PostgreSQL journal repository.
+func NewJournalEntryRepository(uow *store.UnitOfWork) ports.TenantEntryRepository {
+	return &JournalEntryRepository{uow: uow}
 }
 
 // work returns the handle of the open transaction bound to tenantID. It fails
 // closed: outside a transaction, or in one bound to another tenant, it never
 // falls back to the unscoped root connection.
-func (r *Repository) work(ctx context.Context, tenantID coreports.TenantID) (*gorm.DB, error) {
+func (r *JournalEntryRepository) work(ctx context.Context, tenantID coreports.TenantID) (*gorm.DB, error) {
 	tx, inTx, err := store.Work(ctx, r.uow.DB())
 	if err != nil {
 		return nil, err
@@ -47,7 +47,7 @@ func (r *Repository) work(ctx context.Context, tenantID coreports.TenantID) (*go
 	return tx, nil
 }
 
-func (r *Repository) CreateJournalEntry(ctx context.Context, tenantID coreports.TenantID, entry domain.Entry) error {
+func (r *JournalEntryRepository) CreateJournalEntry(ctx context.Context, tenantID coreports.TenantID, entry domain.Entry) error {
 	tx, err := r.work(ctx, tenantID)
 	if err != nil {
 		return err
@@ -60,7 +60,7 @@ func (r *Repository) CreateJournalEntry(ctx context.Context, tenantID coreports.
 	return nil
 }
 
-func (r *Repository) GetJournalEntryByID(ctx context.Context, tenantID coreports.TenantID, id string) (domain.Entry, error) {
+func (r *JournalEntryRepository) GetJournalEntryByID(ctx context.Context, tenantID coreports.TenantID, id string) (domain.Entry, error) {
 	tx, err := r.work(ctx, tenantID)
 	if err != nil {
 		return domain.Entry{}, err
@@ -75,7 +75,7 @@ func (r *Repository) GetJournalEntryByID(ctx context.Context, tenantID coreports
 	return toDomain(row), nil
 }
 
-func (r *Repository) ListJournalEntries(ctx context.Context, tenantID coreports.TenantID, page, pageSize int) ([]domain.Entry, error) {
+func (r *JournalEntryRepository) ListJournalEntries(ctx context.Context, tenantID coreports.TenantID, page, pageSize int) ([]domain.Entry, error) {
 	tx, err := r.work(ctx, tenantID)
 	if err != nil {
 		return nil, err
@@ -96,7 +96,7 @@ func (r *Repository) ListJournalEntries(ctx context.Context, tenantID coreports.
 	return out, nil
 }
 
-func (r *Repository) CountJournalEntries(ctx context.Context, tenantID coreports.TenantID) (int, error) {
+func (r *JournalEntryRepository) CountJournalEntries(ctx context.Context, tenantID coreports.TenantID) (int, error) {
 	tx, err := r.work(ctx, tenantID)
 	if err != nil {
 		return 0, err
@@ -108,7 +108,7 @@ func (r *Repository) CountJournalEntries(ctx context.Context, tenantID coreports
 	return int(count), nil
 }
 
-func (r *Repository) UpdateJournalEntry(ctx context.Context, tenantID coreports.TenantID, entry domain.Entry) error {
+func (r *JournalEntryRepository) UpdateJournalEntry(ctx context.Context, tenantID coreports.TenantID, entry domain.Entry) error {
 	tx, err := r.work(ctx, tenantID)
 	if err != nil {
 		return err
@@ -125,7 +125,7 @@ func (r *Repository) UpdateJournalEntry(ctx context.Context, tenantID coreports.
 	return nil
 }
 
-func (r *Repository) DeleteJournalEntry(ctx context.Context, tenantID coreports.TenantID, id string) error {
+func (r *JournalEntryRepository) DeleteJournalEntry(ctx context.Context, tenantID coreports.TenantID, id string) error {
 	tx, err := r.work(ctx, tenantID)
 	if err != nil {
 		return err

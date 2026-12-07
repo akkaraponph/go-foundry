@@ -22,23 +22,23 @@ var (
 	errInvalidEntryID = apperrors.Invalid("journal.invalid_id", "invalid journal entry id")
 )
 
-var _ ports.TenantEntryService = (*TenantService)(nil)
+var _ ports.TenantEntryService = (*JournalService)(nil)
 
-// TenantService implements workspace-isolated journal entry use cases. It owns
+// JournalService implements workspace-isolated journal entry use cases. It owns
 // each use case's transaction: it opens it with uow.UnitOfWork, binds the
 // authorized tenant to it, and passes the bound context to the repository.
-type TenantService struct {
+type JournalService struct {
 	auth ports.Authorizer
 	uow  *store.UnitOfWork
 	repo ports.TenantEntryRepository
 }
 
-// NewTenantService constructs a tenant-scoped journal service.
-func NewTenantService(auth ports.Authorizer, uow *store.UnitOfWork, repo ports.TenantEntryRepository) ports.TenantEntryService {
-	return &TenantService{auth: auth, uow: uow, repo: repo}
+// NewJournalService constructs a tenant-scoped journal service.
+func NewJournalService(auth ports.Authorizer, uow *store.UnitOfWork, repo ports.TenantEntryRepository) ports.TenantEntryService {
+	return &JournalService{auth: auth, uow: uow, repo: repo}
 }
 
-func (s *TenantService) Create(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, input ports.EntryInput) mo.Result[domain.Entry] {
+func (s *JournalService) Create(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, input ports.EntryInput) mo.Result[domain.Entry] {
 	if err := ctx.Err(); err != nil {
 		return mo.Err[domain.Entry](err)
 	}
@@ -62,7 +62,7 @@ func (s *TenantService) Create(ctx context.Context, actor coreports.UserID, tena
 	return mo.Ok(record)
 }
 
-func (s *TenantService) GetByID(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, id string) mo.Result[domain.Entry] {
+func (s *JournalService) GetByID(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, id string) mo.Result[domain.Entry] {
 	if err := ctx.Err(); err != nil {
 		return mo.Err[domain.Entry](err)
 	}
@@ -92,7 +92,7 @@ func (s *TenantService) GetByID(ctx context.Context, actor coreports.UserID, ten
 	return mo.Ok(out)
 }
 
-func (s *TenantService) List(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, page, pageSize int) mo.Result[ports.EntryPage] {
+func (s *JournalService) List(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, page, pageSize int) mo.Result[ports.EntryPage] {
 	if err := ctx.Err(); err != nil {
 		return mo.Err[ports.EntryPage](err)
 	}
@@ -127,7 +127,7 @@ func (s *TenantService) List(ctx context.Context, actor coreports.UserID, tenant
 // immutable created-at value; the write is a single conditional UPDATE, so
 // concurrent updates serialize on the row lock and the last committed one wins
 // whole, and an update racing a delete reports not found instead of resurrecting the row.
-func (s *TenantService) Update(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, id string, input ports.EntryInput) mo.Result[domain.Entry] {
+func (s *JournalService) Update(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, id string, input ports.EntryInput) mo.Result[domain.Entry] {
 	if err := ctx.Err(); err != nil {
 		return mo.Err[domain.Entry](err)
 	}
@@ -164,7 +164,7 @@ func (s *TenantService) Update(ctx context.Context, actor coreports.UserID, tena
 	return mo.Ok(out)
 }
 
-func (s *TenantService) Delete(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, id string) mo.Result[struct{}] {
+func (s *JournalService) Delete(ctx context.Context, actor coreports.UserID, tenantID coreports.TenantID, id string) mo.Result[struct{}] {
 	if err := ctx.Err(); err != nil {
 		return mo.Err[struct{}](err)
 	}

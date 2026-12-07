@@ -14,22 +14,22 @@ import (
 	"github.com/samber/mo"
 )
 
-var _ ports.WorkspaceService = (*Service)(nil)
+var _ ports.WorkspaceService = (*WorkspaceApplicationService)(nil)
 
-// Service implements workspace authorization, discovery, and membership lifecycle rules.
-type Service struct {
+// WorkspaceApplicationService implements workspace authorization, discovery, and membership lifecycle rules.
+type WorkspaceApplicationService struct {
 	repo   ports.TenantRepository
 	uow    *store.UnitOfWork
 	logger *slog.Logger
 }
 
-// NewTenantService constructs a tenant application service.
-func NewTenantService(repo ports.TenantRepository, uow *store.UnitOfWork, logger ...*slog.Logger) ports.WorkspaceService {
+// NewWorkspaceApplicationService constructs a tenant application service.
+func NewWorkspaceApplicationService(repo ports.TenantRepository, uow *store.UnitOfWork, logger ...*slog.Logger) ports.WorkspaceService {
 	log := helpers.WithLogger()
 	if len(logger) > 0 && logger[0] != nil {
 		log = logger[0]
 	}
-	s := &Service{
+	s := &WorkspaceApplicationService{
 		repo:   repo,
 		uow:    uow,
 		logger: log,
@@ -38,7 +38,7 @@ func NewTenantService(repo ports.TenantRepository, uow *store.UnitOfWork, logger
 }
 
 // EnsureProvisionedUser verifies that actor corresponds to an existing global user.
-func (s *Service) EnsureProvisionedUser(ctx context.Context, actor ports.UserID) error {
+func (s *WorkspaceApplicationService) EnsureProvisionedUser(ctx context.Context, actor ports.UserID) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -60,7 +60,7 @@ func (s *Service) EnsureProvisionedUser(ctx context.Context, actor ports.UserID)
 
 // Require verifies that actor is a provisioned global user, tenant is active,
 // actor holds an active membership in tenant, and the membership role grants permission.
-func (s *Service) Require(ctx context.Context, actor ports.UserID, tenantID ports.TenantID, permission ports.Permission) (ports.Access, error) {
+func (s *WorkspaceApplicationService) Require(ctx context.Context, actor ports.UserID, tenantID ports.TenantID, permission ports.Permission) (ports.Access, error) {
 	if err := ctx.Err(); err != nil {
 		return ports.Access{}, err
 	}
@@ -86,7 +86,7 @@ func (s *Service) Require(ctx context.Context, actor ports.UserID, tenantID port
 	return ports.Access{TenantID: parsedTenant, ActorID: parsedActor}, nil
 }
 
-func (s *Service) authorizeOnConn(
+func (s *WorkspaceApplicationService) authorizeOnConn(
 	ctx context.Context,
 	actor ports.UserID,
 	tenantID ports.TenantID,
@@ -126,7 +126,7 @@ func (s *Service) authorizeOnConn(
 }
 
 // CreateWorkspace creates a workspace and assigns actor as its active owner atomically.
-func (s *Service) CreateWorkspace(ctx context.Context, actor ports.UserID, name string) mo.Result[domain.WorkspaceMembership] {
+func (s *WorkspaceApplicationService) CreateWorkspace(ctx context.Context, actor ports.UserID, name string) mo.Result[domain.WorkspaceMembership] {
 	if err := ctx.Err(); err != nil {
 		return mo.Err[domain.WorkspaceMembership](err)
 	}
@@ -164,7 +164,7 @@ func (s *Service) CreateWorkspace(ctx context.Context, actor ports.UserID, name 
 }
 
 // ListWorkspaces returns the caller's active workspaces and role in each.
-func (s *Service) ListWorkspaces(ctx context.Context, actor ports.UserID, page, pageSize int) mo.Result[ports.WorkspaceListPage] {
+func (s *WorkspaceApplicationService) ListWorkspaces(ctx context.Context, actor ports.UserID, page, pageSize int) mo.Result[ports.WorkspaceListPage] {
 	if err := ctx.Err(); err != nil {
 		return mo.Err[ports.WorkspaceListPage](err)
 	}
@@ -196,7 +196,7 @@ func (s *Service) ListWorkspaces(ctx context.Context, actor ports.UserID, page, 
 }
 
 // ListMembers returns active members and roles for an active workspace member.
-func (s *Service) ListMembers(ctx context.Context, actor ports.UserID, tenantID ports.TenantID, page, pageSize int) mo.Result[ports.MemberListPage] {
+func (s *WorkspaceApplicationService) ListMembers(ctx context.Context, actor ports.UserID, tenantID ports.TenantID, page, pageSize int) mo.Result[ports.MemberListPage] {
 	if err := ctx.Err(); err != nil {
 		return mo.Err[ports.MemberListPage](err)
 	}
@@ -227,7 +227,7 @@ func (s *Service) ListMembers(ctx context.Context, actor ports.UserID, tenantID 
 }
 
 // AddMember adds or reactivates a user's workspace membership while locking the workspace row.
-func (s *Service) AddMember(ctx context.Context, actor ports.UserID, tenantID ports.TenantID, input ports.AddMemberInput) mo.Result[domain.Membership] {
+func (s *WorkspaceApplicationService) AddMember(ctx context.Context, actor ports.UserID, tenantID ports.TenantID, input ports.AddMemberInput) mo.Result[domain.Membership] {
 	if err := ctx.Err(); err != nil {
 		return mo.Err[domain.Membership](err)
 	}
@@ -301,7 +301,7 @@ func (s *Service) AddMember(ctx context.Context, actor ports.UserID, tenantID po
 }
 
 // ChangeMemberRole updates an active non-owner member's role under a workspace row lock.
-func (s *Service) ChangeMemberRole(ctx context.Context, actor ports.UserID, tenantID ports.TenantID, targetUserID ports.UserID, role string) mo.Result[domain.Membership] {
+func (s *WorkspaceApplicationService) ChangeMemberRole(ctx context.Context, actor ports.UserID, tenantID ports.TenantID, targetUserID ports.UserID, role string) mo.Result[domain.Membership] {
 	if err := ctx.Err(); err != nil {
 		return mo.Err[domain.Membership](err)
 	}
@@ -355,7 +355,7 @@ func (s *Service) ChangeMemberRole(ctx context.Context, actor ports.UserID, tena
 }
 
 // RemoveMember deactivates a workspace membership under a workspace row lock.
-func (s *Service) RemoveMember(ctx context.Context, actor ports.UserID, tenantID ports.TenantID, targetUserID ports.UserID) mo.Result[struct{}] {
+func (s *WorkspaceApplicationService) RemoveMember(ctx context.Context, actor ports.UserID, tenantID ports.TenantID, targetUserID ports.UserID) mo.Result[struct{}] {
 	if err := ctx.Err(); err != nil {
 		return mo.Err[struct{}](err)
 	}
@@ -403,7 +403,7 @@ func (s *Service) RemoveMember(ctx context.Context, actor ports.UserID, tenantID
 
 // TransferOwnership atomically demotes the current owner to admin and promotes
 // an active member or admin to owner under a workspace row lock.
-func (s *Service) TransferOwnership(ctx context.Context, actor ports.UserID, tenantID ports.TenantID, newOwnerID ports.UserID) mo.Result[domain.OwnershipTransfer] {
+func (s *WorkspaceApplicationService) TransferOwnership(ctx context.Context, actor ports.UserID, tenantID ports.TenantID, newOwnerID ports.UserID) mo.Result[domain.OwnershipTransfer] {
 	if err := ctx.Err(); err != nil {
 		return mo.Err[domain.OwnershipTransfer](err)
 	}
@@ -457,7 +457,7 @@ func (s *Service) TransferOwnership(ctx context.Context, actor ports.UserID, ten
 	return mo.Ok(out)
 }
 
-func (s *Service) logDenial(ctx context.Context, actor ports.UserID, tenantID ports.TenantID, action, outcome string) {
+func (s *WorkspaceApplicationService) logDenial(ctx context.Context, actor ports.UserID, tenantID ports.TenantID, action, outcome string) {
 	s.logger.WarnContext(ctx, "tenant access denied",
 		"correlation_id", helpers.CorrelationID(ctx),
 		"actor_id", string(actor),
