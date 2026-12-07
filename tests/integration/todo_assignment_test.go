@@ -4,6 +4,7 @@ package integration_test
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -21,6 +22,8 @@ import (
 	todopg "go-foundry/internal/modules/todo/adapters/repositories"
 	todoports "go-foundry/internal/modules/todo/ports"
 	todoservices "go-foundry/internal/modules/todo/services"
+	"go-foundry/internal/platform/database"
+	"go-foundry/internal/platform/database/migrations"
 	"go-foundry/internal/platform/database/store"
 	apperrors "go-foundry/internal/shared/errors"
 )
@@ -390,7 +393,8 @@ func TestConcurrentTodoUpdatesAndMemberRemovalRace(t *testing.T) {
 	// 2. Concurrent todo creations assigning u-leaving racing with RemoveMember(u-leaving).
 	// Every create either commits before removal (and is unassigned by removal) or fails with KindInvalid.
 	var wg2 sync.WaitGroup
-	raceErrs := make(chan error, writers+1)
+	raceErrs := make(chan error, writers)
+	var removalErr error
 	for i := range writers {
 		wg2.Go(func() {
 			_, err := todos.Create(ctx, "u-owner", ws.Workspace.ID, todoports.TodoInput{
@@ -402,17 +406,27 @@ func TestConcurrentTodoUpdatesAndMemberRemovalRace(t *testing.T) {
 	}
 	wg2.Go(func() {
 		_, err := workspaces.RemoveMember(ctx, "u-owner", ws.Workspace.ID, "u-leaving").Get()
-		raceErrs <- err
+		removalErr = err
 	})
 	wg2.Wait()
 	close(raceErrs)
+	if removalErr != nil {
+		t.Fatalf("RemoveMember during assignment race: %v", removalErr)
+	}
 	for err := range raceErrs {
 		if err == nil {
 			continue
 		}
-		if kind, ok := errorKind(err); !ok || kind != apperrors.KindInvalid {
-			t.Fatalf("create vs remove-member race returned %v, want nil or KindInvalid", err)
+		if kind, ok := errorKind(err); !ok || (kind != apperrors.KindInvalid && !errors.Is(err, apperrors.ErrRepositoryRetryTransaction)) {
+			t.Fatalf("create vs remove-member race returned %v, want nil, KindInvalid, or retryable transaction failure", err)
 		}
+	}
+	member, found, err := tenantpg.NewWorkspaceRepository(uow).GetMembership(ctx, ws.Workspace.ID, "u-leaving")
+	if err != nil {
+		t.Fatalf("GetMembership after removal race: %v", err)
+	}
+	if !found || member.Status != "inactive" {
+		t.Fatalf("membership after removal race = (%+v, found=%t), want inactive", member, found)
 	}
 
 	remaining, err := todos.ListFiltered(ctx, "u-owner", ws.Workspace.ID, todoports.TodoFilter{
@@ -423,5 +437,145 @@ func TestConcurrentTodoUpdatesAndMemberRemovalRace(t *testing.T) {
 	}
 	if remaining.Count != 0 || len(remaining.Items) != 0 {
 		t.Fatalf("found %d todos still assigned to removed member u-leaving after concurrent race", remaining.Count)
+	}
+}
+
+func TestTodoAutoMigrateAddsColumnsCheckAndFilterIndexes(t *testing.T) {
+	env := newIsolatedDB(t, false)
+	ctx := t.Context()
+
+	// Simulate an existing pre-feature todos table (with existing row) before AutoMigrate adds assignee_id and due_at.
+	if err := env.MigratorDB.WithContext(ctx).Exec(`
+		CREATE TABLE todos (
+			id text PRIMARY KEY CONSTRAINT chk_todos_id CHECK (btrim(id) <> ''),
+			tenant_id text,
+			title text NOT NULL CONSTRAINT chk_todos_title CHECK (btrim(title) <> ''),
+			description text NOT NULL DEFAULT '',
+			completed boolean NOT NULL DEFAULT false,
+			created_at timestamptz NOT NULL
+		);
+	`).Error; err != nil {
+		t.Fatalf("create pre-feature todos table: %v", err)
+	}
+
+	if _, err := migrations.Run(ctx, env.MigratorDB); err != nil {
+		t.Fatalf("migrations.Run: %v", err)
+	}
+	grantRuntimePermissions(t, env.MigratorDB, env.RuntimeDSN)
+
+	// Seed a workspace and pre-existing row without assignee_id/due_at, then verify NULL preservation.
+	if err := env.MigratorDB.WithContext(ctx).Exec(`
+		INSERT INTO users (id, name, email, created_at) VALUES ('u-mig', 'Mig', 'mig@example.com', '2026-12-07T00:00:00Z');
+		INSERT INTO tenants (id, name, status, created_at) VALUES ('ws-mig', 'Mig WS', 'active', '2026-12-07T00:00:00Z');
+		INSERT INTO tenant_memberships (tenant_id, user_id, role, status, created_at) VALUES ('ws-mig', 'u-mig', 'owner', 'active', '2026-12-07T00:00:00Z');
+		INSERT INTO todos (id, tenant_id, title, description, completed, created_at) VALUES ('td-pre', 'ws-mig', 'Legacy todo', '', false, '2026-12-07T00:00:00Z');
+	`).Error; err != nil {
+		t.Fatalf("seed migrated db: %v", err)
+	}
+
+	if err := database.VerifyTenantSchemaReady(ctx, env.RuntimeDB); err != nil {
+		t.Fatalf("VerifyTenantSchemaReady: %v", err)
+	}
+
+	// Verify AutoMigrate created the three filter indexes and check constraint.
+	var idxCount int64
+	if err := env.MigratorDB.WithContext(ctx).Raw(`
+		SELECT count(*)
+		FROM pg_indexes
+		WHERE schemaname = current_schema()
+		  AND tablename = 'todos'
+		  AND indexname IN ('idx_todos_tenant_assignee_id', 'idx_todos_tenant_completed_id', 'idx_todos_tenant_due_at_id')
+	`).Scan(&idxCount).Error; err != nil {
+		t.Fatalf("query todo indexes: %v", err)
+	}
+	if idxCount != 3 {
+		t.Fatalf("todo filter index count = %d, want 3", idxCount)
+	}
+
+	if err := env.MigratorDB.WithContext(ctx).Exec(`
+		INSERT INTO todos (id, tenant_id, title, description, completed, assignee_id, created_at)
+		VALUES ('td-blank-assignee', 'ws-mig', 'Bad', '', false, '   ', '2026-12-07T00:00:00Z')
+	`).Error; err == nil {
+		t.Fatal("blank assignee_id insert succeeded, want chk_todos_assignee_id rejection")
+	}
+
+	uow := store.NewUnitOfWork(env.RuntimeDB)
+	todoRepo := todopg.NewTodoRepository(uow)
+	workspaces := tenantservices.NewWorkspaceApplicationServiceWithCleanup(
+		tenantpg.NewWorkspaceRepository(uow), uow, todoRepo,
+	)
+	todos := todoservices.NewTodoService(workspaces, uow, todoRepo)
+	got, err := todos.GetByID(ctx, "u-mig", "ws-mig", "td-pre").Get()
+	if err != nil {
+		t.Fatalf("GetByID pre-existing row: %v", err)
+	}
+	if got.AssigneeID != nil || got.DueAt != nil {
+		t.Fatalf("pre-existing todo got assignee=%v due=%v, want both nil", got.AssigneeID, got.DueAt)
+	}
+}
+
+func TestMemberRemovalRollsBackWhenTodoUnassignmentFails(t *testing.T) {
+	env := newIsolatedDB(t, true)
+	ctx := t.Context()
+	seedGlobalUsers(t, env, "u-owner", "u-member")
+
+	uow := store.NewUnitOfWork(env.RuntimeDB)
+	todoRepo := todopg.NewTodoRepository(uow)
+	workspaces := tenantservices.NewWorkspaceApplicationServiceWithCleanup(
+		tenantpg.NewWorkspaceRepository(uow), uow, todoRepo,
+	)
+	todos := todoservices.NewTodoService(workspaces, uow, todoRepo)
+	ws, err := workspaces.CreateWorkspace(ctx, "u-owner", "Rollback WS").Get()
+	if err != nil {
+		t.Fatalf("create workspace: %v", err)
+	}
+	if _, err := workspaces.AddMember(ctx, "u-owner", ws.Workspace.ID, tenantports.AddMemberInput{
+		TargetUserID: "u-member", Role: "member",
+	}).Get(); err != nil {
+		t.Fatalf("add member: %v", err)
+	}
+	todo, err := todos.Create(ctx, "u-owner", ws.Workspace.ID, todoports.TodoInput{
+		Title:      "Keep assignment",
+		AssigneeID: strPtr("u-member"),
+	}).Get()
+	if err != nil {
+		t.Fatalf("create assigned todo: %v", err)
+	}
+
+	// Simulate a storage failure during the cleanup UPDATE. Member deactivation
+	// and unassignment must share one transaction, so neither change may commit.
+	if err := env.MigratorDB.WithContext(ctx).Exec(`
+		CREATE FUNCTION reject_todo_unassignment() RETURNS trigger AS $$
+		BEGIN
+			IF OLD.assignee_id IS NOT NULL AND NEW.assignee_id IS NULL THEN
+				RAISE EXCEPTION 'injected todo unassignment failure';
+			END IF;
+			RETURN NEW;
+		END;
+		$$ LANGUAGE plpgsql;
+		CREATE TRIGGER reject_todo_unassignment
+		BEFORE UPDATE OF assignee_id ON todos
+		FOR EACH ROW EXECUTE FUNCTION reject_todo_unassignment();
+	`).Error; err != nil {
+		t.Fatalf("install unassignment failure trigger: %v", err)
+	}
+
+	if _, err := workspaces.RemoveMember(ctx, "u-owner", ws.Workspace.ID, "u-member").Get(); err == nil {
+		t.Fatal("RemoveMember succeeded, want injected unassignment failure")
+	}
+
+	membership, found, err := tenantpg.NewWorkspaceRepository(uow).GetMembership(ctx, ws.Workspace.ID, "u-member")
+	if err != nil {
+		t.Fatalf("read membership after failed removal: %v", err)
+	}
+	if !found || membership.Status != "active" {
+		t.Fatalf("membership after failed removal = (%+v, found=%t), want active", membership, found)
+	}
+	got, err := todos.GetByID(ctx, "u-owner", ws.Workspace.ID, todo.ID).Get()
+	if err != nil {
+		t.Fatalf("read todo after failed removal: %v", err)
+	}
+	if got.AssigneeID == nil || *got.AssigneeID != "u-member" {
+		t.Fatalf("assignee after failed removal = %v, want u-member", got.AssigneeID)
 	}
 }

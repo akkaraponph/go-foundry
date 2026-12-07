@@ -24,7 +24,7 @@ import (
 func TestJournalServiceLifecycleAuthorizationAndIsolation(t *testing.T) {
 	fx := newTenantResourceFixture(t)
 	ctx := t.Context()
-	svc := journalservices.NewTenantService(fx.auth, fx.scoped, journalpg.NewRepository(fx.scoped))
+	svc := journalservices.NewJournalService(fx.auth, fx.scoped, journalpg.NewJournalEntryRepository(fx.scoped))
 
 	// A rejected create stores nothing.
 	_, err := svc.Create(ctx, "u-owner", fx.wsA, journalports.EntryInput{Title: "Monday"}).Get()
@@ -92,8 +92,8 @@ func TestJournalServiceLifecycleAuthorizationAndIsolation(t *testing.T) {
 func TestConcurrentUpdatesSerializeOnTheRow(t *testing.T) {
 	fx := newTenantResourceFixture(t)
 	ctx := t.Context()
-	todos := todoservices.NewTenantService(fx.auth, fx.scoped, todopg.NewRepository(fx.scoped))
-	journal := journalservices.NewTenantService(fx.auth, fx.scoped, journalpg.NewRepository(fx.scoped))
+	todos := todoservices.NewTodoService(fx.auth, fx.scoped, todopg.NewTodoRepository(fx.scoped))
+	journal := journalservices.NewJournalService(fx.auth, fx.scoped, journalpg.NewJournalEntryRepository(fx.scoped))
 
 	todo, err := todos.Create(ctx, "u-owner", fx.wsA, todoports.TodoInput{Title: "start"}).Get()
 	if err != nil {

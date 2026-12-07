@@ -473,7 +473,7 @@ func TestAuthorizedResourceRequestMayFinishAfterRevocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	authorizer := &blockingWorkspaceAuthorizer{delegate: fx.auth, reached: make(chan struct{}), release: make(chan struct{})}
-	service := todoservices.NewTenantService(authorizer, fx.scoped, todopg.NewRepository(fx.scoped))
+	service := todoservices.NewTodoService(authorizer, fx.scoped, todopg.NewTodoRepository(fx.scoped))
 	created := make(chan error, 1)
 	go func() {
 		_, err := service.Create(ctx, "u-removed", fx.wsA, todoports.TodoInput{Title: "authorized before removal"}).Get()

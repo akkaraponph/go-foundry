@@ -42,8 +42,8 @@ func TestV2_WorkspaceLifecycleAndConcurrentOwnershipInvariants(t *testing.T) {
 	seedGlobalUsers(t, env, "u-owner", "u-admin", "u-member-a", "u-member-b")
 
 	tx := store.NewUnitOfWork(env.RuntimeDB)
-	repo := tenantpg.NewRepository(tx)
-	svc := tenantservices.NewTenantService(repo, tx)
+	repo := tenantpg.NewWorkspaceRepository(tx)
+	svc := tenantservices.NewWorkspaceApplicationService(repo, tx)
 
 	// Failed creation leaves zero orphan rows in PostgreSQL.
 	errBoom := errors.New("abort workspace creation")
@@ -190,8 +190,8 @@ func TestV3_PostgreSQLTenantScopingRLSAndSingleConnectionReuse(t *testing.T) {
 	})
 
 	controlTx := store.NewUnitOfWork(singlePoolDB)
-	tenantRepo := tenantpg.NewRepository(controlTx)
-	tenantSvc := tenantservices.NewTenantService(tenantRepo, controlTx)
+	tenantRepo := tenantpg.NewWorkspaceRepository(controlTx)
+	tenantSvc := tenantservices.NewWorkspaceApplicationService(tenantRepo, controlTx)
 
 	wsA, err := tenantSvc.CreateWorkspace(ctx, "u-a", "Workspace A").Get()
 	if err != nil {
@@ -205,7 +205,7 @@ func TestV3_PostgreSQLTenantScopingRLSAndSingleConnectionReuse(t *testing.T) {
 	accessB := tenant.Access{TenantID: wsB.Workspace.ID, ActorID: "u-b"}
 
 	scopedTx := store.NewUnitOfWork(singlePoolDB)
-	rlRepo := readingpg.NewRepository(scopedTx)
+	rlRepo := readingpg.NewReadingListRepository(scopedTx)
 
 	itemA, err := readingdomain.NewItem("item-a", "Go Blog", "https://go.dev/blog", false, time.Now())
 	if err != nil {

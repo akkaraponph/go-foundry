@@ -45,12 +45,12 @@ func TestBindTenantFailsClosedOutsideAMatchingLiveTransaction(t *testing.T) {
 			t.Errorf("rebinding another tenant = %v, want ErrMismatchedTenantScope", err)
 		}
 		// The unbound transaction context must not satisfy a repository.
-		repo := readingpg.NewRepository(fx.scoped)
+		repo := readingpg.NewReadingListRepository(fx.scoped)
 		if _, err := repo.GetReadingListItemByID(txCtx, fx.wsA, "x"); !errors.Is(err, helpers.ErrMissingTenantScope) {
 			t.Errorf("repository on an unbound transaction = %v, want ErrMissingTenantScope", err)
 		}
 		// A repository over a different unit of work is a foreign handle.
-		foreign := readingpg.NewRepository(store.NewUnitOfWork(fx.scoped.DB().Session(&gorm.Session{NewDB: true})))
+		foreign := readingpg.NewReadingListRepository(store.NewUnitOfWork(fx.scoped.DB().Session(&gorm.Session{NewDB: true})))
 		if _, err := foreign.GetReadingListItemByID(scoped, fx.wsA, "x"); !errors.Is(err, store.ErrWrongDatabase) {
 			t.Errorf("foreign repository = %v, want ErrWrongDatabase", err)
 		}
@@ -60,7 +60,7 @@ func TestBindTenantFailsClosedOutsideAMatchingLiveTransaction(t *testing.T) {
 	}
 
 	// A scoped context that outlived its transaction is rejected.
-	repo := readingpg.NewRepository(fx.scoped)
+	repo := readingpg.NewReadingListRepository(fx.scoped)
 	if _, err := repo.GetReadingListItemByID(escaped, fx.wsA, "x"); !errors.Is(err, store.ErrTransactionClosed) {
 		t.Fatalf("escaped scope = %v, want ErrTransactionClosed", err)
 	}

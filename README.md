@@ -37,7 +37,7 @@ server never migrates the schema itself and never falls back to another store.
 | GET, POST | `/workspaces/:workspaceID/members` | List members; add a member |
 | PATCH, DELETE | `/workspaces/:workspaceID/members/:userID` | Change a role; remove a member |
 | POST | `/workspaces/:workspaceID/ownership-transfers` | Transfer ownership |
-| GET, POST | `/workspaces/:workspaceID/todos` | List and create todos |
+| GET, POST | `/workspaces/:workspaceID/todos` | List (filter by assignee, completion, due date) and create todos (`title`, `description`, `completed`, `assignee_id`, `due_at`) |
 | GET, PUT, DELETE | `/workspaces/:workspaceID/todos/:id` | Read, replace, delete a todo |
 | GET, POST | `/workspaces/:workspaceID/journal-entries` | List and create journal entries (`title`, `body`) |
 | GET, PUT, DELETE | `/workspaces/:workspaceID/journal-entries/:id` | Read, replace, delete an entry |
@@ -91,7 +91,7 @@ the acting user and the workspace, and the service authorizes the actor first.
 | --- | --- | --- |
 | `app.Workspaces` | `tenantports.WorkspaceService` | `CreateWorkspace`, `ListWorkspaces`, `AddMember`, `Require`, ... |
 | `app.Users` | `coreports.UserService` | `CreateUser`, `GetUserByID`, `ListUsers` |
-| `app.Todo` | `todoports.TenantTodoService` | `Create`, `GetByID`, `List`, `Update`, `Delete` |
+| `app.Todo` | `todoports.TenantTodoService` | `Create`, `GetByID`, `List`, `ListFiltered`, `Update`, `Delete` |
 | `app.Journal` | `journalports.TenantEntryService` | `Create`, `GetByID`, `List`, `Update`, `Delete` |
 | `app.ReadingList` | `readingports.TenantItemService` | `Create`, `GetByID`, `List`, `Update`, `Delete` |
 

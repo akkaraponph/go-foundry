@@ -47,7 +47,7 @@ func newTenantResourceFixture(t *testing.T) tenantResourceFixture {
 	seedGlobalUsers(t, env, "u-owner", "u-other", "u-outsider", "u-removed")
 
 	controlTx := store.NewUnitOfWork(env.RuntimeDB)
-	tenants := tenantservices.NewTenantService(tenantpg.NewRepository(controlTx), controlTx)
+	tenants := tenantservices.NewWorkspaceApplicationService(tenantpg.NewWorkspaceRepository(controlTx), controlTx)
 
 	wsA, err := tenants.CreateWorkspace(ctx, "u-owner", "Workspace A").Get()
 	if err != nil {
@@ -115,7 +115,7 @@ var deniedActors = []struct {
 func TestV5_TenantTodoServiceAuthorizationErrorsAndPersistence(t *testing.T) {
 	fx := newTenantResourceFixture(t)
 	ctx := t.Context()
-	svc := todoservices.NewTenantService(fx.auth, fx.scoped, todopg.NewRepository(fx.scoped))
+	svc := todoservices.NewTodoService(fx.auth, fx.scoped, todopg.NewTodoRepository(fx.scoped))
 
 	before := time.Now()
 	created, err := svc.Create(ctx, "u-owner", fx.wsA, todoports.TodoInput{Title: "Write tests"}).Get()
@@ -200,7 +200,7 @@ func TestV5_TenantTodoServiceAuthorizationErrorsAndPersistence(t *testing.T) {
 func TestV5_TenantReadingListServiceAuthorizationErrorsAndPersistence(t *testing.T) {
 	fx := newTenantResourceFixture(t)
 	ctx := t.Context()
-	svc := readingservices.NewTenantService(fx.auth, fx.scoped, readingpg.NewRepository(fx.scoped))
+	svc := readingservices.NewReadingListService(fx.auth, fx.scoped, readingpg.NewReadingListRepository(fx.scoped))
 	input := readingports.ItemInput{Title: "Go Blog", URL: "https://go.dev/blog"}
 
 	before := time.Now()

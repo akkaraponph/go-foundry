@@ -3,6 +3,7 @@ package handlers_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -17,6 +18,7 @@ import (
 	"go-foundry/internal/modules/todo/adapters/handlers"
 	"go-foundry/internal/modules/todo/ports"
 	"go-foundry/internal/platform/httpresponse"
+	apperrors "go-foundry/internal/shared/errors"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/samber/mo"
@@ -54,12 +56,16 @@ type spyTodoService struct {
 	lastFilter   ports.TodoFilter
 	lastPage     int
 	lastPageSize int
+	err          error
 }
 
 func (s *spyTodoService) Create(_ context.Context, actor coreports.UserID, tenantID coreports.TenantID, input ports.TodoInput) mo.Result[coredomain.Todo] {
 	s.lastActor = actor
 	s.lastTenantID = tenantID
 	s.lastInput = input
+	if s.err != nil {
+		return mo.Err[coredomain.Todo](s.err)
+	}
 	return mo.Ok(coredomain.Todo{
 		ID:          "td-1",
 		Title:       input.Title,
@@ -72,6 +78,9 @@ func (s *spyTodoService) Create(_ context.Context, actor coreports.UserID, tenan
 }
 
 func (s *spyTodoService) GetByID(_ context.Context, _ coreports.UserID, _ coreports.TenantID, id string) mo.Result[coredomain.Todo] {
+	if s.err != nil {
+		return mo.Err[coredomain.Todo](s.err)
+	}
 	return mo.Ok(coredomain.Todo{ID: id, Title: "existing", CreatedAt: time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)})
 }
 
@@ -85,6 +94,9 @@ func (s *spyTodoService) ListFiltered(_ context.Context, actor coreports.UserID,
 	s.lastFilter = filter
 	s.lastPage = page
 	s.lastPageSize = pageSize
+	if s.err != nil {
+		return mo.Err[ports.TodoPage](s.err)
+	}
 	return mo.Ok(ports.TodoPage{Items: nil, Count: 0})
 }
 
@@ -92,6 +104,9 @@ func (s *spyTodoService) Update(_ context.Context, actor coreports.UserID, tenan
 	s.lastActor = actor
 	s.lastTenantID = tenantID
 	s.lastInput = input
+	if s.err != nil {
+		return mo.Err[coredomain.Todo](s.err)
+	}
 	return mo.Ok(coredomain.Todo{
 		ID:          id,
 		Title:       input.Title,
@@ -104,6 +119,9 @@ func (s *spyTodoService) Update(_ context.Context, actor coreports.UserID, tenan
 }
 
 func (s *spyTodoService) Delete(_ context.Context, _ coreports.UserID, _ coreports.TenantID, _ string) mo.Result[struct{}] {
+	if s.err != nil {
+		return mo.Err[struct{}](s.err)
+	}
 	return mo.Ok(struct{}{})
 }
 
@@ -276,5 +294,34 @@ func TestTodoHandlerListFiltersAndValidation(t *testing.T) {
 		if code != http.StatusBadRequest {
 			t.Fatalf("GET %s = %d %s, want 400", q, code, raw)
 		}
+	}
+
+	// Service error mapping: non-member assignee -> 422, not found -> 404, internal error -> 500 without leaking details.
+	svc.err = apperrors.Invalid("todo.assignee_not_member", "assignee must be an active workspace member")
+	code, raw = doTodoRequest(t, app, http.MethodPut, "/workspaces/ws-1/todos/td-1", `{"title":"x","assignee_id":"u-outsider"}`)
+	if code != http.StatusUnprocessableEntity || !strings.Contains(string(raw), "assignee must be an active workspace member") {
+		t.Fatalf("PUT non-member = %d %s, want 422", code, raw)
+	}
+
+	svc.err = apperrors.NotFound("todo.not_found", "todo not found")
+	for _, tc := range []struct {
+		method string
+		path   string
+		body   string
+	}{
+		{http.MethodGet, "/workspaces/ws-1/todos/missing", ""},
+		{http.MethodPut, "/workspaces/ws-1/todos/missing", `{"title":"x"}`},
+		{http.MethodDelete, "/workspaces/ws-1/todos/missing", ""},
+	} {
+		code, raw = doTodoRequest(t, app, tc.method, tc.path, tc.body)
+		if code != http.StatusNotFound {
+			t.Fatalf("%s %s = %d %s, want 404", tc.method, tc.path, code, raw)
+		}
+	}
+
+	svc.err = errors.New("sql: sensitive db detail")
+	code, raw = doTodoRequest(t, app, http.MethodGet, "/workspaces/ws-1/todos", "")
+	if code != http.StatusInternalServerError || strings.Contains(string(raw), "sensitive") {
+		t.Fatalf("GET internal err = %d %s, want 500 without details", code, raw)
 	}
 }

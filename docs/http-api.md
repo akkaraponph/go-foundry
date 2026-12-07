@@ -50,6 +50,15 @@ Todos, journal entries, and reading list items share one shape of request. Write
 | Reading list item | `title`, `url`, `read` | `title` required, up to 200 bytes. `url` required, up to 2,048 bytes, an absolute `http` or `https` URL with a hostname and no credentials. `read` defaults to `false`. |
 
 ```sh
+curl -fsS -X POST "http://localhost:3000/workspaces/$WORKSPACE_ID/todos" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  --data '{"title":"Ship release","assignee_id":"'"$USER_ID"'","due_at":"2026-12-31T18:00:00Z"}'
+
+curl -fsS "http://localhost:3000/workspaces/$WORKSPACE_ID/todos?assignee_id=$USER_ID&completed=false" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+```sh
 curl -fsS -X POST "http://localhost:3000/workspaces/$WORKSPACE_ID/journal-entries" \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   --data '{"title":"Monday","body":"Wrote a draft."}'
@@ -67,14 +76,14 @@ Errors use the same envelope, with the HTTP error status in both the response st
 
 | Status | Example condition |
 | --- | --- |
-| `400 Bad Request` | Malformed JSON, blank resource ID, or invalid pagination |
+| `400 Bad Request` | Malformed JSON, blank resource ID, invalid pagination, or invalid/contradictory todo filter parameters |
 | `401 Unauthorized` | Missing, malformed, expired, or unverifiable bearer token, or a subject that is not a provisioned user |
 | `403 Forbidden` | A workspace member whose role lacks the permission (for example a `member` writing members) |
 | `404 Not Found` | Unknown resource ID or route, **or a workspace the caller does not belong to** (membership is concealed) |
 | `409 Conflict` | A membership or ownership rule is violated |
 | `413 Payload Too Large` | Request body exceeds the configured 1 MiB limit |
 | `415 Unsupported Media Type` | `POST` or `PUT` request lacks `Content-Type: application/json` |
-| `422 Unprocessable Entity` | Resource fields fail validation (`title`/`description`, `title`/`body`, or `title`/`url`) |
+| `422 Unprocessable Entity` | Resource fields fail validation (`title`/`description`/`assignee_id`/`due_at`, `title`/`body`, or `title`/`url`) |
 | `429 Too Many Requests` | Client exceeded a rate limit; see `Retry-After` |
 | `500 Internal Server Error` | Unexpected server error |
 

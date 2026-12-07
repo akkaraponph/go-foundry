@@ -389,34 +389,36 @@ func (s *WorkspaceApplicationService) RemoveMember(ctx context.Context, actor po
 		return mo.Err[struct{}](err)
 	}
 
-	if err := s.uow.UnitOfWork(ctx, func(txCtx context.Context) error {
-		caller, err := s.authorizeOnConn(txCtx, parsedActor, parsedTenant, domain.PermissionMembersRemove, true)
-		if err != nil {
-			return err
-		}
-		target, found, err := s.repo.GetMembership(txCtx, parsedTenant, parsedTarget)
-		if err != nil {
-			return err
-		}
-		if err := domain.ValidateRemoval(caller.Role, target, found); err != nil {
-			if apperrors.Is(err, domain.ErrPermissionDenied) {
-				s.logDenial(txCtx, parsedActor, parsedTenant, string(domain.PermissionMembersRemove), "permission_denied")
-			}
-			return err
-		}
-		if err := s.repo.DeactivateMembership(txCtx, parsedTenant, parsedTarget); err != nil {
-			return err
-		}
-		if s.cleanup != nil {
-			scopedCtx, err := helpers.BindTenant(txCtx, s.uow, ports.Access{TenantID: parsedTenant, ActorID: parsedActor})
+	if err := store.Retry(ctx, func(retryCtx context.Context) error {
+		return s.uow.UnitOfWork(retryCtx, func(txCtx context.Context) error {
+			caller, err := s.authorizeOnConn(txCtx, parsedActor, parsedTenant, domain.PermissionMembersRemove, true)
 			if err != nil {
 				return err
 			}
-			if err := s.cleanup.UnassignMemberTodos(scopedCtx, parsedTenant, parsedTarget); err != nil {
+			target, found, err := s.repo.GetMembership(txCtx, parsedTenant, parsedTarget)
+			if err != nil {
 				return err
 			}
-		}
-		return nil
+			if err := domain.ValidateRemoval(caller.Role, target, found); err != nil {
+				if apperrors.Is(err, domain.ErrPermissionDenied) {
+					s.logDenial(txCtx, parsedActor, parsedTenant, string(domain.PermissionMembersRemove), "permission_denied")
+				}
+				return err
+			}
+			if err := s.repo.DeactivateMembership(txCtx, parsedTenant, parsedTarget); err != nil {
+				return err
+			}
+			if s.cleanup != nil {
+				scopedCtx, err := helpers.BindTenant(txCtx, s.uow, ports.Access{TenantID: parsedTenant, ActorID: parsedActor})
+				if err != nil {
+					return err
+				}
+				if err := s.cleanup.UnassignMemberTodos(scopedCtx, parsedTenant, parsedTarget); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
 	}); err != nil {
 		return mo.Err[struct{}](err)
 	}
