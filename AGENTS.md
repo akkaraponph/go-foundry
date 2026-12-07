@@ -8,7 +8,7 @@ This repository is a Go 1.27 modular monolith using Hexagonal Architecture
 - A runnable Fiber v3 HTTP API in `cmd/api` (`bootstrap.BuildAPI` ->
   `bootstrap.NewTenantAPI`). `tenant` is the only runtime mode
   (`APP_RUNTIME_MODE`): it requires PostgreSQL schema/RLS readiness and bearer
-  JWT configuration, serves `/healthz` and `/readyz`, and mounts authenticated
+  JWT configuration, serves `/health` and `/readyz`, and mounts authenticated
   `/workspaces` endpoints, including workspace-scoped todos, journal entries,
   and reading list items. The old in-memory `legacy` mode and its unscoped
   routes were removed; configuring it is a startup error.
@@ -188,7 +188,7 @@ When changing database models, migrations, tenant services, or PostgreSQL
 repositories, also run the integration suite against a test PostgreSQL instance:
 
 ```sh
-TEST_DATABASE_ADMIN_DSN="postgres://hexagonal:<password>@127.0.0.1:5432/hexagonal?sslmode=disable" \
+TEST_DATABASE_ADMIN_DSN="postgres://hexagonal:<password>@127.0.0.1:5432/hexagonal_test?sslmode=disable" \
   go test -tags=integration -count=1 ./tests/integration/...
 ```
 

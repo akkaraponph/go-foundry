@@ -45,8 +45,8 @@ or canceled context rolls back; commit failures are returned to the caller.
 PostgreSQL serialization failures (`40001`) and deadlocks (`40P01`) are the only
 database failures eligible for retry. `store.Retry` uses at most three attempts
 with full-jitter backoff from a 20 ms base up to a 200 ms ceiling. A use case
-must opt in explicitly and retry its entire fresh unit of work. No current
-application service opts in automatically.
+must opt in explicitly and retry its entire fresh unit of work. User creation
+opts in to this retry policy.
 
 Connection loss while committing can leave the transaction outcome unknown.
 It is surfaced and is never automatically replayed. Reconcile such an outcome
@@ -57,13 +57,17 @@ inside a transaction callback.
 
 ## Events and delivery limits
 
-`user.created.v1` is published synchronously through an in-process event bus
-after the user transaction commits. The current subscriber writes a log entry;
-there is no durable broker, replay, or persistent deduplication record. The
-publisher is best effort, and duplicate log lines are possible if the publish
-operation is invoked more than once. This is not an exactly-once delivery
-guarantee and does not establish idempotency for a future state-changing
-consumer.
+The shared runtime persists a `user.created.v1` outbox record in the same
+transaction as the new user. Constructors that omit the outbox do not provide
+that persistence. After commit, the runtime also publishes synchronously through
+an in-process event bus; its subscriber writes a log entry. This publisher is
+best effort, and duplicate log lines are possible.
+
+The outbox record does not by itself deliver an event to a broker. The [optional
+application CDC relay](../cmd/tools/README.md#optional-pgstream-outbox-relay)
+and the [separate proof stack](../cmd/tools/pgstream/README.md) document their
+setup and limitations. Neither establishes an exactly-once guarantee or durable
+deduplication for a future state-changing consumer.
 
 ## Operational facts still to establish
 

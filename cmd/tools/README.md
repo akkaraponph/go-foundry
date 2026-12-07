@@ -66,7 +66,7 @@ Run explicit provisioning/migrations, start the API, and check probes:
 ```sh
 go run ./cmd/tools/dbsetup
 go run ./cmd/api
-curl -fsS http://localhost:3000/healthz
+curl -fsS http://localhost:3000/health
 curl -fsS http://localhost:3000/readyz
 ```
 
@@ -98,6 +98,25 @@ TEST_DATABASE_ADMIN_DSN='postgres://hexagonal_test:local-only-test-password@127.
 ```
 
 Stop it without deleting its test volume with `docker compose -p go-foundry-postgresql-test -f cmd/tools/postgresql/docker-compose.test.yaml down`. The integration tests create and drop isolated databases and roles, so the test account needs `CREATEDB` and `CREATEROLE`.
+
+### Run the disposable HTTP journey
+
+With the PostgreSQL 19 test service running, use the purpose-built API journey
+to exercise migration, test-user provisioning, JWT authentication, workspace
+creation, todo create/read/list/update/delete, unauthenticated rejection, and
+concealed cross-workspace access:
+
+```sh
+TEST_DATABASE_ADMIN_DSN='postgres://hexagonal_test:local-only-test-password@127.0.0.1:5434/hexagonal_test?sslmode=disable' \
+  ./cmd/tools/run-api-journey.sh
+```
+
+The journey creates a uniquely named database and roles under the supplied
+loopback admin database, then removes only those generated test resources. It
+refuses a remote host or an admin database name without the `_test` suffix.
+JWTs stay in process memory and are never printed. It does not access the
+application Compose volume. See [OpenAPI](../../docs/openapi.yaml) for the
+machine-readable HTTP contract.
 
 ## Optional pgstream outbox relay
 

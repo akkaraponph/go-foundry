@@ -18,7 +18,7 @@ create and remove separate databases and roles, so use only a disposable local
 instance. URL-encode special characters in the DSN credentials.
 
 ```sh
-TEST_DATABASE_ADMIN_DSN='postgres://hexagonal:YOUR_PASSWORD@127.0.0.1:5432/hexagonal?sslmode=disable' \
+TEST_DATABASE_ADMIN_DSN='postgres://hexagonal:YOUR_PASSWORD@127.0.0.1:5432/hexagonal_test?sslmode=disable' \
   go test -tags=integration -count=1 -v ./tests/integration/...
 ```
 

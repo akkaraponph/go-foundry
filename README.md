@@ -55,7 +55,7 @@ persists the same user-created event in a transactional outbox; see
 [ai-context/internal-eventbus-harness.md](ai-context/internal-eventbus-harness.md).
 
 See [docs/README.md](docs/README.md), [docs/http-api.md](docs/http-api.md), and
-[docs/architecture.md](docs/architecture.md) for full developer, API, and
+[docs/architecture/architecture.md](docs/architecture/architecture.md) for full developer, API, and
 architecture guides.
 
 ## Service return values and port naming
@@ -66,6 +66,11 @@ and use explicit resource-named methods (`CreateUser`, `CreateTodo`,
 `CreateJournalEntry`, `CreateReadingListItem`, etc.). Domain validation and
 outbound repository ports return standard Go errors; services use
 `mo.TupleToResult` at the repository boundary.
+
+Concrete layer types and constructors are feature-prefixed (`TodoHandler`,
+`NewTodoService`, `NewJournalEntryRepository`, `WorkspaceApplicationService`).
+The older generic names remain as deprecated aliases; use the canonical names in
+new code (see `ai-context/module-harness.md`).
 
 Call `.Get()` in delivery adapters or callers and match sentinel errors with
 `errors.Is`:
@@ -133,9 +138,9 @@ go test -race -count=1 ./...
 
 Run PostgreSQL and RLS integration tests against a running PostgreSQL 19 instance.
 The local Compose stack uses PostgreSQL 18, so point the DSN at a separate PostgreSQL 19 instance
-(for example `docker run --rm -e POSTGRES_USER=hexagonal -e POSTGRES_PASSWORD=<password> -e POSTGRES_DB=hexagonal -p 127.0.0.1:5432:5432 postgres:19`):
+(for example `docker run --rm -e POSTGRES_USER=hexagonal -e POSTGRES_PASSWORD=<password> -e POSTGRES_DB=hexagonal_test -p 127.0.0.1:5432:5432 postgres:19`):
 
 ```sh
-TEST_DATABASE_ADMIN_DSN="postgres://hexagonal:<password>@127.0.0.1:5432/hexagonal?sslmode=disable" \
+TEST_DATABASE_ADMIN_DSN="postgres://hexagonal:<password>@127.0.0.1:5432/hexagonal_test?sslmode=disable" \
   go test -tags=integration -count=1 ./tests/integration/...
 ```

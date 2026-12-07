@@ -239,3 +239,94 @@ func TestV4_WorkspaceHTTPAuthConcealmentAndMembershipFlow(t *testing.T) {
 	// Former owner (now admin) gets 403 on ownership transfer.
 	doReq(http.MethodPost, "/workspaces/"+wsID+"/ownership-transfers", tokOwner, `{"user_id":"u-admin"}`, "application/json", http.StatusForbidden)
 }
+
+func TestGoAPIJourney(t *testing.T) {
+	env := newIsolatedDB(t, true)
+	seedGlobalUsers(t, env, "journey-owner", "journey-outsider")
+	app, err := bootstrap.NewTenantAPI(t.Context(), newTenantConfig(env.RuntimeDSN), nil)
+	if err != nil {
+		t.Fatalf("NewTenantAPI: %v", err)
+	}
+	t.Cleanup(func() { _ = app.Shutdown() })
+
+	ownerToken := issueTestToken(t, "journey-owner", 15*time.Minute)
+	outsiderToken := issueTestToken(t, "journey-outsider", 15*time.Minute)
+	request := func(method, path, token, body string, wantStatus int) []byte {
+		t.Helper()
+		var payload io.Reader
+		if body != "" {
+			payload = strings.NewReader(body)
+		}
+		req := httptest.NewRequest(method, path, payload)
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		if body != "" {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		res, err := app.Test(req)
+		if err != nil {
+			t.Fatalf("%s %s: %v", method, path, err)
+		}
+		defer res.Body.Close()
+		data, err := io.ReadAll(res.Body)
+		if err != nil {
+			t.Fatalf("read %s %s response: %v", method, path, err)
+		}
+		if res.StatusCode != wantStatus {
+			t.Fatalf("%s %s = %d %s, want %d", method, path, res.StatusCode, data, wantStatus)
+		}
+		return data
+	}
+
+	const workspaceBody = `{"name":"Journey workspace"}`
+	if body := request(http.MethodGet, "/workspaces", "", "", http.StatusUnauthorized); len(body) == 0 {
+		t.Fatal("unauthenticated response body is empty")
+	}
+	createdWorkspace := request(http.MethodPost, "/workspaces", ownerToken, workspaceBody, http.StatusCreated)
+	var workspace struct {
+		Data struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(createdWorkspace, &workspace); err != nil || workspace.Data.ID == "" {
+		t.Fatalf("decode created workspace %s: %v", createdWorkspace, err)
+	}
+	workspaceID := workspace.Data.ID
+	resourcePath := "/workspaces/" + workspaceID + "/todos"
+
+	// A second provisioned user gets the same concealed response for a real
+	// workspace and an unknown workspace. Its token is never printed.
+	existingWorkspace404 := request(http.MethodGet, resourcePath, outsiderToken, "", http.StatusNotFound)
+	missingWorkspace404 := request(http.MethodGet, "/workspaces/no-such-workspace/todos", outsiderToken, "", http.StatusNotFound)
+	if string(existingWorkspace404) != string(missingWorkspace404) {
+		t.Fatalf("workspace existence leaked: existing=%s missing=%s", existingWorkspace404, missingWorkspace404)
+	}
+
+	createdTodo := request(http.MethodPost, resourcePath, ownerToken, `{"title":"First API todo"}`, http.StatusCreated)
+	var todo struct {
+		Data struct {
+			ID          string `json:"id"`
+			Title       string `json:"title"`
+			Description string `json:"description"`
+			Completed   bool   `json:"completed"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(createdTodo, &todo); err != nil || todo.Data.ID == "" || todo.Data.Title != "First API todo" {
+		t.Fatalf("decode created todo %s: %v", createdTodo, err)
+	}
+	todoPath := resourcePath + "/" + todo.Data.ID
+	request(http.MethodGet, todoPath, ownerToken, "", http.StatusOK)
+	page := request(http.MethodGet, resourcePath+"?page=1&page_size=20", ownerToken, "", http.StatusOK)
+	if !strings.Contains(string(page), `"count":1`) || !strings.Contains(string(page), todo.Data.ID) {
+		t.Fatalf("list response missing created todo or total count: %s", page)
+	}
+	updated := request(http.MethodPut, todoPath, ownerToken, `{"title":"Updated API todo","completed":true}`, http.StatusOK)
+	if !strings.Contains(string(updated), `"title":"Updated API todo"`) || !strings.Contains(string(updated), `"completed":true`) {
+		t.Fatalf("updated todo response = %s", updated)
+	}
+	if body := request(http.MethodDelete, todoPath, ownerToken, "", http.StatusNoContent); len(body) != 0 {
+		t.Fatalf("204 delete response must be empty, got %s", body)
+	}
+	request(http.MethodGet, todoPath, ownerToken, "", http.StatusNotFound)
+}

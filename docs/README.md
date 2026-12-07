@@ -19,7 +19,7 @@ Startup stops with a descriptive error if the configuration is invalid, PostgreS
 Check that the server is responding on the default `:3000` address:
 
 ```sh
-curl -fsS http://localhost:3000/healthz
+curl -fsS http://localhost:3000/health
 curl -fsS http://localhost:3000/readyz
 ```
 
@@ -55,9 +55,10 @@ Press Ctrl+C to stop the server. The [API entry point](../cmd/api/main.go) handl
 
 ## Work with the project
 
-- [HTTP API](http-api.md) covers requests, responses, validation, pagination, rate limits, and examples for `/health`, `/workspaces`, and the workspace-scoped todo, journal, and reading list routes.
+- [HTTP API](http-api.md) covers requests, responses, validation, pagination, rate limits, and examples for `/health`, `/workspaces`, and the workspace-scoped todo, journal, and reading list routes; [OpenAPI](openapi.yaml) is the machine-readable contract.
+- [Add an API resource](adding-api-resource.md) walks through the domain, ports, service, PostgreSQL adapter, Fiber handler, bootstrap wiring, and verification steps for a new workspace-scoped resource.
 - [Database lifecycle and recovery](database-lifecycle.md) documents probe behavior, pool bounds, transaction retry limits, event delivery limits, and deployment facts that still need confirmation.
-- [Architecture and Go services](architecture.md) maps runtime entry points, module boundaries, port contracts, the single PostgreSQL `UnitOfWork` transaction standard, RLS multi-tenancy, and the `user.created.v1` event.
+- [Architecture and Go services](architecture/architecture.md) maps runtime entry points, module boundaries, port contracts, the single PostgreSQL `UnitOfWork` transaction standard, RLS multi-tenancy, and the `user.created.v1` event.
 - [Database migrations](../internal/platform/database/migrations/README.md) explains the two-step GORM `AutoMigrate` + Goose SQL workflow.
 - [Local infrastructure tools](../cmd/tools/README.md) documents the localhost Docker Compose stacks.
 - [Repository instructions](../AGENTS.md) describe working conventions and task-specific engineering harnesses in `ai-context/`.
@@ -78,6 +79,6 @@ The [bootstrap tests](../internal/adapters/bootstrap/tenant_api_test.go) cover t
 To run the PostgreSQL integration tests against a running PostgreSQL 19 instance (the local Compose stack uses PostgreSQL 18, so point the DSN at a separate PostgreSQL 19 instance; the suite creates and drops its own databases and roles, so the DSN needs `CREATEDB` and `CREATEROLE`):
 
 ```sh
-TEST_DATABASE_ADMIN_DSN="postgres://hexagonal:<password>@127.0.0.1:5432/hexagonal?sslmode=disable" \
+TEST_DATABASE_ADMIN_DSN="postgres://hexagonal:<password>@127.0.0.1:5432/hexagonal_test?sslmode=disable" \
   go test -tags=integration -count=1 ./tests/integration/...
 ```

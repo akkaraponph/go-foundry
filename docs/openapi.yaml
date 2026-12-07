@@ -1,0 +1,825 @@
+openapi: 3.1.0
+info:
+  title: go-foundry HTTP API
+  version: 1.0.0
+  license: { name: MIT, identifier: MIT }
+  description: >-
+    Contract for the routes mounted by the tenant runtime. Validation limits
+    marked x-max-bytes count UTF-8 bytes after the handler's documented trim
+    behavior; OpenAPI maxLength is intentionally omitted because it counts
+    characters, not Go string bytes.
+servers:
+  - url: http://127.0.0.1:3000
+tags:
+  - name: Probes
+    description: Liveness and database readiness endpoints.
+  - name: Workspaces
+    description: Workspace creation and caller-visible workspace listing.
+  - name: Members
+    description: Membership and ownership operations.
+  - name: Todos
+    description: Workspace-scoped todo resources.
+  - name: Journal
+    description: Workspace-scoped journal entries.
+  - name: Reading list
+    description: Workspace-scoped saved links.
+paths:
+  /health:
+    get:
+      tags: [Probes]
+      operationId: health
+      summary: Check process liveness
+      security: []
+      responses:
+        '200': { $ref: '#/components/responses/ProbeOK' }
+  /readyz:
+    get:
+      tags: [Probes]
+      operationId: ready
+      summary: Check database readiness
+      security: []
+      responses:
+        '200': { $ref: '#/components/responses/ProbeOK' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /workspaces:
+    post:
+      tags: [Workspaces]
+      operationId: createWorkspace
+      summary: Create a workspace for the caller
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateWorkspaceRequest' }
+      responses:
+        '201': { $ref: '#/components/responses/WorkspaceCreated' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    get:
+      tags: [Workspaces]
+      operationId: listWorkspaces
+      summary: List workspaces the caller belongs to
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/PageSize' }]
+      responses:
+        '200': { $ref: '#/components/responses/WorkspacePage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /workspaces/{workspaceID}/members:
+    parameters: [{ $ref: '#/components/parameters/WorkspaceID' }]
+    get:
+      tags: [Members]
+      operationId: listMembers
+      summary: List active workspace members
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/PageSize' }]
+      responses:
+        '200': { $ref: '#/components/responses/MemberPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    post:
+      tags: [Members]
+      operationId: addMember
+      summary: Add a user as an admin or member
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AddMemberRequest' }
+      responses:
+        '201': { $ref: '#/components/responses/MemberCreated' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /workspaces/{workspaceID}/members/{userID}:
+    parameters:
+      - { $ref: '#/components/parameters/WorkspaceID' }
+      - { $ref: '#/components/parameters/UserID' }
+    patch:
+      tags: [Members]
+      operationId: changeMemberRole
+      summary: Change a member's role (owner only)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChangeRoleRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/MemberOK' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    delete:
+      tags: [Members]
+      operationId: removeMember
+      summary: Remove a member (owner or admin)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /workspaces/{workspaceID}/ownership-transfers:
+    parameters: [{ $ref: '#/components/parameters/WorkspaceID' }]
+    post:
+      tags: [Members]
+      operationId: transferOwnership
+      summary: Transfer workspace ownership
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TransferOwnershipRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/OwnershipTransferOK' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /workspaces/{workspaceID}/todos:
+    parameters: [{ $ref: '#/components/parameters/WorkspaceID' }]
+    get:
+      tags: [Todos]
+      operationId: listTodos
+      summary: List workspace todos
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/PageSize' }]
+      responses:
+        '200': { $ref: '#/components/responses/TodoPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    post:
+      tags: [Todos]
+      operationId: createTodo
+      summary: Create a todo
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TodoRequest' }
+      responses:
+        '201': { $ref: '#/components/responses/TodoCreated' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /workspaces/{workspaceID}/todos/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/WorkspaceID' }
+      - { $ref: '#/components/parameters/ResourceID' }
+    get:
+      tags: [Todos]
+      operationId: getTodo
+      summary: Get a todo
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/TodoOK' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    put:
+      tags: [Todos]
+      operationId: replaceTodo
+      summary: Replace a todo
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TodoRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/TodoOK' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    delete:
+      tags: [Todos]
+      operationId: deleteTodo
+      summary: Delete a todo
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /workspaces/{workspaceID}/journal-entries:
+    parameters: [{ $ref: '#/components/parameters/WorkspaceID' }]
+    get:
+      tags: [Journal]
+      operationId: listJournalEntries
+      summary: List journal entries
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/PageSize' }]
+      responses:
+        '200': { $ref: '#/components/responses/JournalPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    post:
+      tags: [Journal]
+      operationId: createJournalEntry
+      summary: Create a journal entry
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/JournalRequest' }
+      responses:
+        '201': { $ref: '#/components/responses/JournalCreated' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /workspaces/{workspaceID}/journal-entries/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/WorkspaceID' }
+      - { $ref: '#/components/parameters/ResourceID' }
+    get:
+      tags: [Journal]
+      operationId: getJournalEntry
+      summary: Get a journal entry
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/JournalOK' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    put:
+      tags: [Journal]
+      operationId: replaceJournalEntry
+      summary: Replace a journal entry
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/JournalRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/JournalOK' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    delete:
+      tags: [Journal]
+      operationId: deleteJournalEntry
+      summary: Delete a journal entry
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /workspaces/{workspaceID}/reading-list/items:
+    parameters: [{ $ref: '#/components/parameters/WorkspaceID' }]
+    get:
+      tags: [Reading list]
+      operationId: listReadingListItems
+      summary: List saved links
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/PageSize' }]
+      responses:
+        '200': { $ref: '#/components/responses/ReadingItemPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    post:
+      tags: [Reading list]
+      operationId: createReadingListItem
+      summary: Save a link
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReadingItemRequest' }
+      responses:
+        '201': { $ref: '#/components/responses/ReadingItemCreated' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /workspaces/{workspaceID}/reading-list/items/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/WorkspaceID' }
+      - { $ref: '#/components/parameters/ResourceID' }
+    get:
+      tags: [Reading list]
+      operationId: getReadingListItem
+      summary: Get a saved link
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/ReadingItemOK' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    put:
+      tags: [Reading list]
+      operationId: replaceReadingListItem
+      summary: Replace a saved link
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReadingItemRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/ReadingItemOK' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    delete:
+      tags: [Reading list]
+      operationId: deleteReadingListItem
+      summary: Delete a saved link
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Subject must be an existing provisioned user.
+  parameters:
+    WorkspaceID:
+      name: workspaceID
+      in: path
+      required: true
+      schema: { type: string, minLength: 1 }
+    UserID:
+      name: userID
+      in: path
+      required: true
+      schema: { type: string, minLength: 1 }
+    ResourceID:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, minLength: 1 }
+    Page:
+      name: page
+      in: query
+      description: Unknown query parameters are rejected.
+      schema: { type: integer, minimum: 1, default: 1 }
+    PageSize:
+      name: page_size
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+  schemas:
+    Envelope:
+      type: object
+      required: [status_code, data, message, metadata]
+      properties:
+        status_code: { type: integer }
+        data: {}
+        message: { type: string }
+        metadata: { type: [object, 'null'] }
+    ProbeEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [status]
+              properties: { status: { type: string, const: ok } }
+    Error:
+      type: object
+      required: [status_code, data, message, metadata]
+      properties:
+        status_code: { type: integer }
+        data: { type: 'null' }
+        message: { type: string }
+        metadata: { type: 'null' }
+    PageMetadata:
+      type: object
+      required: [pagination]
+      properties:
+        pagination:
+          type: object
+          required: [page, page_size, count]
+          properties:
+            page: { type: integer }
+            page_size: { type: integer }
+            count: { type: integer, description: Total records visible to the caller in this collection. }
+    CreateWorkspaceRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { type: string, description: Trimmed; required and non-blank; maximum 100 Unicode code points. }
+    AddMemberRequest:
+      type: object
+      additionalProperties: false
+      required: [user_id, role]
+      properties:
+        user_id: { type: string, minLength: 1 }
+        role: { type: string, enum: [admin, member] }
+    ChangeRoleRequest:
+      type: object
+      additionalProperties: false
+      required: [role]
+      properties:
+        role: { type: string, enum: [admin, member] }
+    TransferOwnershipRequest:
+      type: object
+      additionalProperties: false
+      required: [user_id]
+      properties:
+        user_id: { type: string, minLength: 1 }
+    TodoRequest:
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title: { type: string, description: Trimmed and non-blank; maximum 200 UTF-8 bytes., x-max-bytes: 200 }
+        description: { type: string, description: Trimmed; maximum 2000 UTF-8 bytes., x-max-bytes: 2000, default: '' }
+        completed: { type: boolean, default: false, description: Null is rejected. }
+    JournalRequest:
+      type: object
+      additionalProperties: false
+      required: [title, body]
+      properties:
+        title: { type: string, description: Trimmed and non-blank; maximum 200 UTF-8 bytes., x-max-bytes: 200 }
+        body: { type: string, description: Trimmed and non-blank; maximum 10000 UTF-8 bytes., x-max-bytes: 10000 }
+    ReadingItemRequest:
+      type: object
+      additionalProperties: false
+      required: [title, url]
+      properties:
+        title: { type: string, description: Trimmed and non-blank; maximum 200 UTF-8 bytes., x-max-bytes: 200 }
+        url: { type: string, format: uri, description: Absolute http or https URL with hostname and no credentials; maximum 2048 UTF-8 bytes., x-max-bytes: 2048 }
+        read: { type: boolean, default: false, description: Null is rejected. }
+    Workspace:
+      type: object
+      required: [id, name, status, role, created_at]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        status: { type: string, enum: [active, inactive] }
+        role: { type: string, enum: [owner, admin, member] }
+        created_at: { type: string, format: date-time }
+    Member:
+      type: object
+      required: [user_id, role, status, created_at]
+      properties:
+        user_id: { type: string }
+        role: { type: string, enum: [owner, admin, member] }
+        status: { type: string, enum: [active, inactive] }
+        created_at: { type: string, format: date-time }
+    OwnershipTransfer:
+      type: object
+      required: [workspace_id, owner_user_id, previous_owner_user_id, previous_owner_role]
+      properties:
+        workspace_id: { type: string }
+        owner_user_id: { type: string }
+        previous_owner_user_id: { type: string }
+        previous_owner_role: { type: string, enum: [admin] }
+    Todo:
+      type: object
+      required: [id, title, description, completed, created_at]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        description: { type: string }
+        completed: { type: boolean }
+        created_at: { type: string, format: date-time }
+    JournalEntry:
+      type: object
+      required: [id, title, body, created_at]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        body: { type: string }
+        created_at: { type: string, format: date-time }
+    ReadingListItem:
+      type: object
+      required: [id, title, url, read, created_at]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        url: { type: string, format: uri }
+        read: { type: boolean }
+        created_at: { type: string, format: date-time }
+    WorkspaceEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+        - type: object
+          properties: { data: { $ref: '#/components/schemas/Workspace' } }
+    MemberEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+        - type: object
+          properties: { data: { $ref: '#/components/schemas/Member' } }
+    OwnershipTransferEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+        - type: object
+          properties: { data: { $ref: '#/components/schemas/OwnershipTransfer' } }
+    TodoEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+        - type: object
+          properties: { data: { $ref: '#/components/schemas/Todo' } }
+    JournalEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+        - type: object
+          properties: { data: { $ref: '#/components/schemas/JournalEntry' } }
+    ReadingItemEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+        - type: object
+          properties: { data: { $ref: '#/components/schemas/ReadingListItem' } }
+  responses:
+    ProbeOK:
+      description: Probe succeeded.
+      headers: &standardResponseHeaders
+        X-Request-ID: { description: Correlation ID for this request., schema: { type: string } }
+        Content-Security-Policy: { schema: { type: string, example: "default-src 'none'; frame-ancestors 'none'" } }
+        X-Frame-Options: { schema: { type: string, example: DENY } }
+        X-Content-Type-Options: { schema: { type: string, example: nosniff } }
+        Referrer-Policy: { schema: { type: string, example: no-referrer } }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ProbeEnvelope' }
+          example: { status_code: 200, data: { status: ok }, message: ok, metadata: null }
+    WorkspaceCreated:
+      headers: *standardResponseHeaders
+      description: Workspace created.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/WorkspaceEnvelope' }
+          example: { status_code: 201, data: { id: ws-id, name: Example, status: active, role: owner, created_at: '2026-01-01T00:00:00Z' }, message: 'workspace created', metadata: null }
+    WorkspacePage:
+      headers: *standardResponseHeaders
+      description: Caller-visible workspaces in ascending ID order.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: '#/components/schemas/Envelope' }
+              - type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Workspace' } }
+                  metadata: { $ref: '#/components/schemas/PageMetadata' }
+    MemberCreated:
+      headers: *standardResponseHeaders
+      description: Member added.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/MemberEnvelope' }
+    MemberOK:
+      headers: *standardResponseHeaders
+      description: Member role changed.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/MemberEnvelope' }
+    MemberPage:
+      headers: *standardResponseHeaders
+      description: Active members in ascending user ID order.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: '#/components/schemas/Envelope' }
+              - type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Member' } }
+                  metadata: { $ref: '#/components/schemas/PageMetadata' }
+    OwnershipTransferOK:
+      headers: *standardResponseHeaders
+      description: Ownership transferred; the previous owner becomes an admin.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/OwnershipTransferEnvelope' }
+    TodoCreated:
+      headers: *standardResponseHeaders
+      description: Todo created.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/TodoEnvelope' }
+    TodoOK:
+      headers: *standardResponseHeaders
+      description: Todo retrieved or replaced.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/TodoEnvelope' }
+    TodoPage:
+      headers: *standardResponseHeaders
+      description: Todos in ascending ID order.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: '#/components/schemas/Envelope' }
+              - type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Todo' } }
+                  metadata: { $ref: '#/components/schemas/PageMetadata' }
+    JournalCreated:
+      headers: *standardResponseHeaders
+      description: Journal entry created.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/JournalEnvelope' }
+    JournalOK:
+      headers: *standardResponseHeaders
+      description: Journal entry retrieved or replaced.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/JournalEnvelope' }
+    JournalPage:
+      headers: *standardResponseHeaders
+      description: Journal entries in ascending ID order.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: '#/components/schemas/Envelope' }
+              - type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/JournalEntry' } }
+                  metadata: { $ref: '#/components/schemas/PageMetadata' }
+    ReadingItemCreated:
+      headers: *standardResponseHeaders
+      description: Reading list item created.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ReadingItemEnvelope' }
+    ReadingItemOK:
+      headers: *standardResponseHeaders
+      description: Reading list item retrieved or replaced.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ReadingItemEnvelope' }
+    ReadingItemPage:
+      headers: *standardResponseHeaders
+      description: Reading list items in ascending ID order.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: '#/components/schemas/Envelope' }
+              - type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/ReadingListItem' } }
+                  metadata: { $ref: '#/components/schemas/PageMetadata' }
+    NoContent:
+      headers: *standardResponseHeaders
+      description: Deleted successfully; response body is empty.
+    BadRequest:
+      headers: *standardResponseHeaders
+      description: Malformed JSON, unknown field/query parameter, or invalid path/pagination input.
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Unauthorized:
+      headers: *standardResponseHeaders
+      description: Missing/invalid token or token subject is not a provisioned user.
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Forbidden:
+      headers: *standardResponseHeaders
+      description: Authenticated workspace member lacks the required permission.
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    NotFound:
+      headers: *standardResponseHeaders
+      description: Resource missing or workspace inaccessible to caller; inaccessible workspaces are concealed.
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Conflict:
+      headers: *standardResponseHeaders
+      description: Membership or ownership constraint conflict.
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    PayloadTooLarge:
+      headers: *standardResponseHeaders
+      description: Request body exceeds the 1 MiB limit.
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    UnsupportedMediaType:
+      headers: *standardResponseHeaders
+      description: A write request must use application/json.
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    UnprocessableEntity:
+      headers: *standardResponseHeaders
+      description: Resource fields fail validation.
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    TooManyRequests:
+      description: Per-client rate limit exceeded; inspect Retry-After and X-RateLimit-* headers.
+      headers:
+        <<: *standardResponseHeaders
+        Retry-After: { schema: { type: string } }
+        X-RateLimit-Limit: { schema: { type: integer } }
+        X-RateLimit-Remaining: { schema: { type: integer } }
+        X-RateLimit-Reset: { schema: { type: integer } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    InternalError:
+      headers: *standardResponseHeaders
+      description: Unexpected error; the response does not expose internal details.
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    ServiceUnavailable:
+      headers: *standardResponseHeaders
+      description: Database readiness probe failed.
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }

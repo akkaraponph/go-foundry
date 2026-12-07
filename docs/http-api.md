@@ -2,6 +2,8 @@
 
 Start the server using the [local setup guide](README.md#run-locally); it needs a migrated PostgreSQL database and JWT settings. The examples use `http://localhost:3000`. The API has a single runtime mode: PostgreSQL-backed, workspace scoped, and authenticated with bearer JWTs. The earlier unauthenticated in-memory `legacy` mode and its `/users`, `/journal-entries`, and `/reading-list-items` routes were removed; they now return `404`, and `APP_RUNTIME_MODE=legacy` stops startup.
 
+The machine-readable route and schema contract is [OpenAPI 3.1](openapi.yaml). A local route-coverage test checks it against the routes mounted by the Fiber application; handler and integration tests exercise representative response behavior.
+
 Everything except the probes needs `Authorization: Bearer <JWT>`. The token's subject is the acting user's ID; it must already exist in the global `users` table. Users have no HTTP endpoint: provision them out of band (or through `bootstrap.NewApp(...).Users` in Go). **Unauthenticated callers can never reach workspace data**, and a caller who is not an active member of a workspace sees the same `404` as for a workspace that does not exist.
 
 | Method | Path | Success `data` |

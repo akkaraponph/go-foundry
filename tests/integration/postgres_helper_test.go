@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"strings"
@@ -36,7 +37,45 @@ func adminDSN(t *testing.T) string {
 	if dsn == "" {
 		t.Skip("TEST_DATABASE_ADMIN_DSN is not set; skipping PostgreSQL integration test")
 	}
+	if err := validateTestAdminDSN(dsn); err != nil {
+		t.Fatalf("unsafe TEST_DATABASE_ADMIN_DSN: %v", err)
+	}
 	return dsn
+}
+
+func validateTestAdminDSN(dsn string) error {
+	parsed, err := url.Parse(dsn)
+	if err != nil || (parsed.Scheme != "postgres" && parsed.Scheme != "postgresql") {
+		return fmt.Errorf("must be a PostgreSQL URL for a disposable local test database")
+	}
+	host := strings.ToLower(parsed.Hostname())
+	ip := net.ParseIP(host)
+	if (host != "localhost" && (ip == nil || !ip.IsLoopback())) || !strings.HasSuffix(strings.ToLower(strings.TrimPrefix(parsed.Path, "/")), "_test") {
+		return fmt.Errorf("requires a loopback PostgreSQL host and an admin database name ending in _test; tests create and drop isolated databases and roles")
+	}
+	return nil
+}
+
+func TestValidateTestAdminDSN(t *testing.T) {
+	tests := []struct {
+		name string
+		dsn  string
+		want bool
+	}{
+		{name: "local disposable database", dsn: "postgres://user:pw@127.0.0.1:5432/hexagonal_test?sslmode=disable", want: true},
+		{name: "localhost alias", dsn: "postgres://user:pw@localhost:5432/hexagonal_test", want: true},
+		{name: "remote host", dsn: "postgres://user:pw@db.example/hexagonal_test", want: false},
+		{name: "non-test database", dsn: "postgres://user:pw@127.0.0.1:5432/hexagonal", want: false},
+		{name: "non-PostgreSQL URL", dsn: "https://example.test/hexagonal_test", want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := validateTestAdminDSN(tt.dsn)
+			if got := err == nil; got != tt.want {
+				t.Fatalf("validateTestAdminDSN accepted=%t, want %t (err=%v)", got, tt.want, err)
+			}
+		})
+	}
 }
 
 func replaceDSNDatabaseAndUser(t *testing.T, baseDSN, user, password, dbName string) string {
