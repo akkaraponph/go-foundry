@@ -38,3 +38,17 @@ every production start. To run only the manual step, or to roll back, use
 `migrators.Up`, `UpTo`, `Down`, `DownTo`, and `Status`, or the goose CLI against
 the same database. Rollbacks only undo goose migrations; they never undo
 AutoMigrate.
+
+## Workspace labels, projects, and milestones
+
+Apply migrations before deploying the updated API or service bundle. AutoMigrate
+adds the four organization tables and the optional todo assignment columns.
+Goose `00005` adds label uniqueness, association integrity, and label RLS.
+Goose `00006` adds project and milestone relationship checks, delete behavior,
+and RLS. Existing todos start with both assignment columns set to null.
+
+Label uniqueness uses PostgreSQL Unicode case folding in a UTF-8 database on
+PostgreSQL 18 or newer. `00005` replaces the existing Todo tenant/ID index with
+a unique index for the association foreign key. Rolling the Goose migrations
+back leaves the AutoMigrate tables and columns in place. Startup requires the
+organization RLS policies to be present.

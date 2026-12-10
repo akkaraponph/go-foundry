@@ -10,6 +10,7 @@ import (
 	httputils "go-foundry/internal/adapters/http/utils"
 	coreports "go-foundry/internal/modules/core/ports"
 	"go-foundry/internal/modules/todo/adapters/handlers/dto"
+	"go-foundry/internal/modules/todo/domain"
 	"go-foundry/internal/modules/todo/ports"
 	"go-foundry/internal/platform/httpresponse"
 	"go-foundry/internal/shared/pagination"
@@ -205,7 +206,17 @@ func (h *TodoHandler) validateTodoInput(
 		utc := parsed.UTC()
 		dueAt = &utc
 	}
+	projectID, valid := normalizeTodoReference(req.ProjectID.Value)
+	if !valid {
+		return ports.TodoInput{}, resourceValidationError(ctx, h.auth, actor, wsID, "invalid project_id")
+	}
+	milestoneID, valid := normalizeTodoReference(req.MilestoneID.Value)
+	if !valid {
+		return ports.TodoInput{}, resourceValidationError(ctx, h.auth, actor, wsID, "invalid milestone_id")
+	}
 	return ports.TodoInput{
+		ProjectID: projectID, MilestoneID: milestoneID,
+		ProjectIDSet: req.ProjectID.Set, MilestoneIDSet: req.MilestoneID.Set,
 		Title:       strings.Clone(title),
 		Description: strings.Clone(desc),
 		Completed:   bool(req.Completed),
@@ -214,11 +225,19 @@ func (h *TodoHandler) validateTodoInput(
 	}, nil
 }
 
+func normalizeTodoReference(value *string) (*string, bool) {
+	if value == nil {
+		return nil, true
+	}
+	id, valid := domain.NormalizeResourceID(*value)
+	return &id, valid
+}
+
 func bindTodoListQuery(c fiber.Ctx) (ports.TodoFilter, int, int, error) {
 	queries := c.Queries()
 	for name := range queries {
 		switch name {
-		case "page", "page_size", "assignee_id", "unassigned", "completed", "due_before", "due_after", "has_due_date":
+		case "page", "page_size", "label_id", "project_id", "milestone_id", "assignee_id", "unassigned", "completed", "due_before", "due_after", "has_due_date":
 		default:
 			return ports.TodoFilter{}, 0, 0, fiber.NewError(fiber.StatusBadRequest, "unknown query parameter")
 		}
@@ -241,6 +260,21 @@ func bindTodoListQuery(c fiber.Ctx) (ports.TodoFilter, int, int, error) {
 	}
 
 	var filter ports.TodoFilter
+	for _, ref := range []struct {
+		name   string
+		target **string
+	}{
+		{"label_id", &filter.LabelID}, {"project_id", &filter.ProjectID}, {"milestone_id", &filter.MilestoneID},
+	} {
+		if raw, found := queries[ref.name]; found {
+			id, valid := domain.NormalizeResourceID(raw)
+			if !valid || len(c.Request().URI().QueryArgs().PeekMulti(ref.name)) != 1 {
+				return ports.TodoFilter{}, 0, 0, fiber.NewError(fiber.StatusBadRequest, "invalid "+ref.name+" filter")
+			}
+			cloned := strings.Clone(id)
+			*ref.target = &cloned
+		}
+	}
 	if rawAssignee, ok := queries["assignee_id"]; ok {
 		trimmed := strings.TrimSpace(rawAssignee)
 		if trimmed == "" {

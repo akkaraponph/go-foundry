@@ -24,6 +24,8 @@ type App struct {
 	Workspaces  tenantports.WorkspaceService
 	Users       coreports.UserService
 	Todo        todoports.TenantTodoService
+	Labels      todoports.TenantLabelService
+	Projects    todoports.TenantProjectService
 	Journal     journalports.TenantEntryService
 	ReadingList readingports.TenantItemService
 }
@@ -42,6 +44,8 @@ func NewApp(ctx context.Context, cfg configs.Config, logger *slog.Logger) (*App,
 		Workspaces:  rt.workspaces,
 		Users:       rt.users,
 		Todo:        rt.todos,
+		Labels:      rt.labels,
+		Projects:    rt.projects,
 		Journal:     rt.journal,
 		ReadingList: rt.reading,
 	}, nil

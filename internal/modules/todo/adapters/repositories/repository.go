@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"math"
 	"time"
 
 	coredomain "go-foundry/internal/modules/core/domain"
@@ -14,6 +15,7 @@ import (
 	"go-foundry/internal/shared/helpers"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 var _ ports.TenantTodoRepository = (*TodoRepository)(nil)
@@ -25,7 +27,7 @@ type TodoRepository struct {
 
 // NewTodoRepository constructs a PostgreSQL todo repository bound to uow's database
 // handle, so it always joins the transaction uow.UnitOfWork opened.
-func NewTodoRepository(uow *store.UnitOfWork) ports.TenantTodoRepository {
+func NewTodoRepository(uow *store.UnitOfWork) *TodoRepository {
 	return &TodoRepository{uow: uow}
 }
 
@@ -60,6 +62,8 @@ func (r *TodoRepository) CreateTodo(ctx context.Context, tenantID coreports.Tena
 		Completed:   todo.Completed,
 		AssigneeID:  cloneStringPtr(todo.AssigneeID),
 		DueAt:       utcTimePtr(todo.DueAt),
+		ProjectID:   todo.ProjectID,
+		MilestoneID: todo.MilestoneID,
 		CreatedAt:   todo.CreatedAt.UTC(),
 	}
 	if err := tx.Create(&row).Error; err != nil {
@@ -75,7 +79,7 @@ func (r *TodoRepository) GetTodoByID(ctx context.Context, tenantID coreports.Ten
 	}
 	var row models.Todo
 	if err := tx.
-		Select("id", "tenant_id", "title", "description", "completed", "assignee_id", "due_at", "created_at").
+		Select("id", "tenant_id", "title", "description", "completed", "assignee_id", "due_at", "project_id", "milestone_id", "created_at").
 		Where("tenant_id = ? AND id = ?", string(tenantID), id).
 		Take(&row).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -91,10 +95,14 @@ func (r *TodoRepository) ListTodos(ctx context.Context, tenantID coreports.Tenan
 	if err != nil {
 		return nil, err
 	}
+	// A valid page can still exceed the largest offset PostgreSQL can represent.
+	if pageSize > 0 && page-1 > math.MaxInt/pageSize {
+		return []coredomain.Todo{}, nil
+	}
 	offset := (page - 1) * pageSize
 	var rows []models.Todo
 	if err := applyTodoFilter(
-		tx.Select("id", "tenant_id", "title", "description", "completed", "assignee_id", "due_at", "created_at"),
+		tx.Select("id", "tenant_id", "title", "description", "completed", "assignee_id", "due_at", "project_id", "milestone_id", "created_at"),
 		tenantID,
 		filter,
 	).
@@ -124,27 +132,40 @@ func (r *TodoRepository) CountTodos(ctx context.Context, tenantID coreports.Tena
 	return int(count), nil
 }
 
-func (r *TodoRepository) UpdateTodo(ctx context.Context, tenantID coreports.TenantID, todo coredomain.Todo) error {
+func (r *TodoRepository) UpdateTodo(ctx context.Context, tenantID coreports.TenantID, todo coredomain.Todo, previous *ports.PreviousTodoAssignment) (coredomain.Todo, error) {
 	tx, err := r.work(ctx, tenantID)
 	if err != nil {
-		return err
+		return coredomain.Todo{}, err
 	}
-	res := tx.Model(&models.Todo{}).
-		Where("tenant_id = ? AND id = ?", string(tenantID), todo.ID).
-		Updates(map[string]any{
-			"title":       todo.Title,
-			"description": todo.Description,
-			"completed":   todo.Completed,
-			"assignee_id": cloneStringPtr(todo.AssigneeID),
-			"due_at":      utcTimePtr(todo.DueAt),
-		})
+	fields := map[string]any{
+		"title": todo.Title, "description": todo.Description, "completed": todo.Completed,
+		"assignee_id": todo.AssigneeID, "due_at": todo.DueAt,
+	}
+	var row models.Todo
+	query := tx.Model(&row).Clauses(clause.Returning{}).
+		Where("tenant_id = ? AND id = ?", string(tenantID), todo.ID)
+	if previous != nil {
+		// Do not overwrite a concurrent reassignment or a cascade that
+		// changed the association on which this update was based.
+		query = query.Where("project_id IS NOT DISTINCT FROM ? AND milestone_id IS NOT DISTINCT FROM ?",
+			previous.ProjectID, previous.MilestoneID)
+		fields["project_id"] = todo.ProjectID
+		fields["milestone_id"] = todo.MilestoneID
+	}
+	res := query.Updates(fields)
 	if res.Error != nil {
-		return database.ClassifyError(ctx, res.Error)
+		return coredomain.Todo{}, database.ClassifyError(ctx, res.Error)
 	}
 	if res.RowsAffected == 0 {
-		return coreports.ErrTodoNotFound
+		if previous == nil {
+			return coredomain.Todo{}, coreports.ErrTodoNotFound
+		}
+		if _, err := r.GetTodoByID(ctx, tenantID, todo.ID); err != nil {
+			return coredomain.Todo{}, err
+		}
+		return coredomain.Todo{}, coreports.ErrTodoAssignmentChanged
 	}
-	return nil
+	return toDomainTodo(row), nil
 }
 
 func (r *TodoRepository) DeleteTodo(ctx context.Context, tenantID coreports.TenantID, id string) error {
@@ -197,6 +218,20 @@ func (r *TodoRepository) UnassignMemberTodos(ctx context.Context, tenantID corep
 
 func applyTodoFilter(query *gorm.DB, tenantID coreports.TenantID, filter ports.TodoFilter) *gorm.DB {
 	query = query.Where("tenant_id = ?", string(tenantID))
+	if filter.LabelID != nil {
+		query = query.Where(`EXISTS (
+			SELECT 1 FROM todo_labels
+			WHERE todo_labels.tenant_id = todos.tenant_id
+			  AND todo_labels.todo_id = todos.id
+			  AND todo_labels.label_id = ?
+		)`, *filter.LabelID)
+	}
+	if filter.ProjectID != nil {
+		query = query.Where("project_id = ?", *filter.ProjectID)
+	}
+	if filter.MilestoneID != nil {
+		query = query.Where("milestone_id = ?", *filter.MilestoneID)
+	}
 	if filter.AssigneeID != nil {
 		query = query.Where("assignee_id = ?", *filter.AssigneeID)
 	}
@@ -234,6 +269,8 @@ func toDomainTodo(row models.Todo) coredomain.Todo {
 		Completed:   row.Completed,
 		AssigneeID:  cloneStringPtr(row.AssigneeID),
 		DueAt:       utcTimePtr(row.DueAt),
+		ProjectID:   row.ProjectID,
+		MilestoneID: row.MilestoneID,
 		CreatedAt:   row.CreatedAt.UTC(),
 	}
 }

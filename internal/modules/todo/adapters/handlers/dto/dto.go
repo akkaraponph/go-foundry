@@ -2,6 +2,7 @@
 package dto
 
 import (
+	"encoding/json"
 	"time"
 
 	httputils "go-foundry/internal/adapters/http/utils"
@@ -16,6 +17,19 @@ type TodoRequest struct {
 	Completed   httputils.StrictBool `json:"completed"`
 	AssigneeID  *string              `json:"assignee_id"`
 	DueAt       *string              `json:"due_at"`
+	ProjectID   OptionalID           `json:"project_id"`
+	MilestoneID OptionalID           `json:"milestone_id"`
+}
+
+// OptionalID preserves the difference between a missing property and JSON null.
+type OptionalID struct {
+	Value *string
+	Set   bool
+}
+
+func (id *OptionalID) UnmarshalJSON(data []byte) error {
+	id.Set = true
+	return json.Unmarshal(data, &id.Value)
 }
 
 // TodoResponse is a todo as returned to clients.
@@ -26,6 +40,8 @@ type TodoResponse struct {
 	Completed   bool       `json:"completed"`
 	AssigneeID  *string    `json:"assignee_id"`
 	DueAt       *time.Time `json:"due_at"`
+	ProjectID   *string    `json:"project_id"`
+	MilestoneID *string    `json:"milestone_id"`
 	CreatedAt   time.Time  `json:"created_at"`
 }
 
@@ -48,6 +64,8 @@ func TodoFromDomain(t coredomain.Todo) TodoResponse {
 		Completed:   t.Completed,
 		AssigneeID:  assigneeID,
 		DueAt:       dueAt,
+		ProjectID:   t.ProjectID,
+		MilestoneID: t.MilestoneID,
 		CreatedAt:   t.CreatedAt,
 	}
 }

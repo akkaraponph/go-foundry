@@ -7,6 +7,7 @@ import (
 
 var (
 	ErrTodoNotFound          = errors.New("todo not found")
+	ErrTodoAssignmentChanged = errors.New("todo project assignment changed concurrently")
 	ErrTodoAssigneeNotMember = errors.New("assignee must be an active workspace member")
 )
 
@@ -17,4 +18,11 @@ type TodoInput struct {
 	Completed   bool
 	AssigneeID  *string
 	DueAt       *time.Time
+	ProjectID   *string
+	MilestoneID *string
+
+	// A non-nil ID or an explicit Set flag changes that field. A Set flag
+	// with a nil ID clears it, and a missing field is preserved on update.
+	ProjectIDSet   bool
+	MilestoneIDSet bool
 }

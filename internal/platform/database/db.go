@@ -116,13 +116,13 @@ func VerifyTenantSchemaReady(ctx context.Context, db *gorm.DB) error {
 		  AND table_type = 'BASE TABLE'
 		  AND table_name IN (
 			'users', 'outbox_events', 'tenants', 'tenant_memberships',
-			'reading_list_items', 'todos', 'journal_entries'
+			'reading_list_items', 'todos', 'journal_entries', 'labels', 'todo_labels', 'projects', 'milestones'
 		  )
 	`).Scan(&tableCount).Error; err != nil {
 		return fmt.Errorf("verify tenant tables: %w", err)
 	}
-	if tableCount != 7 {
-		return fmt.Errorf("verify tenant schema: expected 7 required tables, found %d", tableCount)
+	if tableCount != 11 {
+		return fmt.Errorf("verify tenant schema: expected 11 required tables, found %d", tableCount)
 	}
 
 	var ownerIdxCount int64
@@ -144,14 +144,14 @@ func VerifyTenantSchemaReady(ctx context.Context, db *gorm.DB) error {
 		SELECT count(*)
 		FROM information_schema.columns
 		WHERE table_schema = current_schema()
-		  AND table_name IN ('reading_list_items', 'todos', 'journal_entries')
+		  AND table_name IN ('reading_list_items', 'todos', 'journal_entries', 'labels', 'todo_labels', 'projects', 'milestones')
 		  AND column_name = 'tenant_id'
 		  AND is_nullable = 'NO'
 	`).Scan(&nonNullCount).Error; err != nil {
 		return fmt.Errorf("verify finalized tenant_id columns: %w", err)
 	}
-	if nonNullCount != 3 {
-		return fmt.Errorf("verify tenant schema: expected 3 finalized non-null tenant_id columns, found %d", nonNullCount)
+	if nonNullCount != 7 {
+		return fmt.Errorf("verify tenant schema: expected 7 finalized non-null tenant_id columns, found %d", nonNullCount)
 	}
 
 	type rlsCheck struct {
@@ -169,11 +169,12 @@ func VerifyTenantSchemaReady(ctx context.Context, db *gorm.DB) error {
 				FROM pg_class c
 				JOIN pg_namespace n ON n.oid = c.relnamespace
 				WHERE n.nspname = current_schema()
-				  AND c.relname IN ('reading_list_items', 'todos', 'journal_entries')
+				  AND c.relname IN ('reading_list_items', 'todos', 'journal_entries', 'labels', 'todo_labels', 'projects', 'milestones')
 				  AND c.relrowsecurity = true
 				  AND (c.relowner <> r.oid OR c.relforcerowsecurity = true)
 				  AND EXISTS (
-					SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid
+					SELECT 1 FROM pg_policy p
+						WHERE p.polrelid = c.oid AND p.polname = c.relname || '_tenant_isolation'
 				  )
 			) AS enforced_tables
 		FROM pg_roles r
@@ -184,8 +185,8 @@ func VerifyTenantSchemaReady(ctx context.Context, db *gorm.DB) error {
 	if rls.RoleSuper || rls.RoleBypassRLS {
 		return errors.New("verify tenant schema: runtime database role must not be superuser or have BYPASSRLS")
 	}
-	if rls.EnforcedTables != 3 {
-		return fmt.Errorf("verify tenant schema: expected 3 RLS-enforced resource tables for current role, found %d", rls.EnforcedTables)
+	if rls.EnforcedTables != 7 {
+		return fmt.Errorf("verify tenant schema: expected 7 RLS-enforced resource tables for current role, found %d", rls.EnforcedTables)
 	}
 	return nil
 }

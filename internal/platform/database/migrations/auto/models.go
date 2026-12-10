@@ -11,7 +11,11 @@ func All() []any {
 		&models.OutboxEvent{},
 		&models.Tenant{},
 		&models.TenantMembership{},
+		&models.Project{},
+		&models.Milestone{},
 		&models.Todo{},
+		&models.Label{},
+		&models.TodoLabel{},
 		&models.JournalEntry{},
 		&models.ReadingListItem{},
 	}

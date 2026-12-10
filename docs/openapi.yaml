@@ -19,6 +19,10 @@ tags:
     description: Membership and ownership operations.
   - name: Todos
     description: Workspace-scoped todo resources.
+  - name: Labels
+    description: Workspace-scoped labels for todos.
+  - name: Projects
+    description: Workspace projects and their milestones.
   - name: Journal
     description: Workspace-scoped journal entries.
   - name: Reading list
@@ -190,12 +194,15 @@ paths:
       summary: List workspace todos
       description: >-
         Returns workspace todos in ascending ID order, optionally filtered by
-        assignee, completion, and due date. metadata.pagination.count reflects
+        assignee, completion, due date, label, project, and milestone. metadata.pagination.count reflects
         the total number of todos matching the active filters.
       security: [{ bearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/Page' }
         - { $ref: '#/components/parameters/PageSize' }
+        - { $ref: '#/components/parameters/TodoLabelID' }
+        - { $ref: '#/components/parameters/TodoProjectID' }
+        - { $ref: '#/components/parameters/TodoMilestoneID' }
         - { $ref: '#/components/parameters/TodoAssigneeID' }
         - { $ref: '#/components/parameters/TodoUnassigned' }
         - { $ref: '#/components/parameters/TodoCompleted' }
@@ -251,6 +258,7 @@ paths:
       tags: [Todos]
       operationId: replaceTodo
       summary: Replace a todo
+      description: Omitted project and milestone fields preserve existing assignments. A concurrent reassign can return 409.
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -262,6 +270,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
@@ -275,6 +284,295 @@ paths:
       security: [{ bearerAuth: [] }]
       responses:
         '204': { $ref: '#/components/responses/NoContent' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /workspaces/{workspaceID}/labels:
+    parameters:
+      - { $ref: '#/components/parameters/WorkspaceID' }
+    get:
+      tags: [Labels]
+      operationId: listLabels
+      summary: List workspace labels
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/PageSize' }]
+      responses:
+        '200': { $ref: '#/components/responses/LabelPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    post:
+      tags: [Labels]
+      operationId: createLabel
+      summary: Create a workspace label
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LabelRequest' }
+      responses:
+        '201': { $ref: '#/components/responses/LabelCreated' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /workspaces/{workspaceID}/labels/{labelID}:
+    parameters:
+      - { $ref: '#/components/parameters/WorkspaceID' }
+      - { $ref: '#/components/parameters/LabelID' }
+    patch:
+      tags: [Labels]
+      operationId: renameLabel
+      summary: Rename a workspace label
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LabelRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/LabelOK' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    delete:
+      tags: [Labels]
+      operationId: deleteLabel
+      summary: Delete a workspace label and its todo associations
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /workspaces/{workspaceID}/todos/{id}/labels/{labelID}:
+    parameters:
+      - { $ref: '#/components/parameters/WorkspaceID' }
+      - { $ref: '#/components/parameters/ResourceID' }
+      - { $ref: '#/components/parameters/LabelID' }
+    put:
+      tags: [Labels]
+      operationId: attachTodoLabel
+      summary: Attach a label to a todo (idempotent)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    delete:
+      tags: [Labels]
+      operationId: removeTodoLabel
+      summary: Remove a label from a todo (idempotent)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /workspaces/{workspaceID}/projects:
+    parameters:
+      - { $ref: '#/components/parameters/WorkspaceID' }
+    get:
+      tags: [Projects]
+      operationId: listProjects
+      summary: List workspace projects
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/PageSize' }]
+      responses:
+        '200': { $ref: '#/components/responses/ProjectPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    post:
+      tags: [Projects]
+      operationId: createProject
+      summary: Create a workspace project
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProjectRequest' }
+      responses:
+        '201': { $ref: '#/components/responses/ProjectCreated' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /workspaces/{workspaceID}/projects/{projectID}:
+    parameters:
+      - { $ref: '#/components/parameters/WorkspaceID' }
+      - { $ref: '#/components/parameters/ProjectID' }
+    get:
+      tags: [Projects]
+      operationId: getProject
+      summary: Get a workspace project
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/ProjectOK' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    put:
+      tags: [Projects]
+      operationId: updateProject
+      summary: Update a workspace project
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProjectRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/ProjectOK' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    delete:
+      tags: [Projects]
+      operationId: deleteProject
+      summary: Delete a project and its milestones and unassign its todos
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /workspaces/{workspaceID}/projects/{projectID}/milestones:
+    parameters:
+      - { $ref: '#/components/parameters/WorkspaceID' }
+      - { $ref: '#/components/parameters/ProjectID' }
+    get:
+      tags: [Projects]
+      operationId: listMilestones
+      summary: List milestones in a project
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/PageSize' }]
+      responses:
+        '200': { $ref: '#/components/responses/MilestonePage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    post:
+      tags: [Projects]
+      operationId: createMilestone
+      summary: Create a project milestone
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MilestoneRequest' }
+      responses:
+        '201': { $ref: '#/components/responses/MilestoneCreated' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /workspaces/{workspaceID}/projects/{projectID}/milestones/{milestoneID}:
+    parameters:
+      - { $ref: '#/components/parameters/WorkspaceID' }
+      - { $ref: '#/components/parameters/ProjectID' }
+      - { $ref: '#/components/parameters/MilestoneID' }
+    get:
+      tags: [Projects]
+      operationId: getMilestone
+      summary: Get a project milestone
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/MilestoneOK' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    put:
+      tags: [Projects]
+      operationId: updateMilestone
+      summary: Update a project milestone
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MilestoneRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/MilestoneOK' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    delete:
+      tags: [Projects]
+      operationId: deleteMilestone
+      summary: Delete a milestone and unassign it from its todos
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
@@ -484,6 +782,36 @@ components:
       name: page_size
       in: query
       schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    LabelID:
+      name: labelID
+      in: path
+      required: true
+      schema: { type: string, minLength: 1 }
+    TodoLabelID:
+      name: label_id
+      in: query
+      description: Filter todos by a workspace label ID. Blank or repeated values return 400. Unknown and out-of-workspace IDs match no todos.
+      schema: { type: string, minLength: 1 }
+    ProjectID:
+      name: projectID
+      in: path
+      required: true
+      schema: { type: string, minLength: 1 }
+    TodoProjectID:
+      name: project_id
+      in: query
+      description: Filter todos by a workspace project ID. Blank or repeated values return 400. Unknown and out-of-workspace IDs match no todos.
+      schema: { type: string, minLength: 1 }
+    MilestoneID:
+      name: milestoneID
+      in: path
+      required: true
+      schema: { type: string, minLength: 1 }
+    TodoMilestoneID:
+      name: milestone_id
+      in: query
+      description: Filter todos by a workspace milestone ID. Blank or repeated values return 400. Unknown and out-of-workspace IDs match no todos.
+      schema: { type: string, minLength: 1 }
     TodoAssigneeID:
       name: assignee_id
       in: query
@@ -586,6 +914,31 @@ components:
         completed: { type: boolean, default: false, description: Null is rejected. }
         assignee_id: { type: [string, 'null'], description: Optional active workspace member user ID; omitted or null leaves the todo unassigned (and clears any existing assignee on PUT). Blank strings or non-active members are rejected with 422. }
         due_at: { type: [string, 'null'], format: date-time, description: Optional RFC 3339 timestamp with timezone offset, stored and returned in UTC; omitted or null leaves the due date unset (and clears it on PUT). }
+        project_id: { type: [string, 'null'], description: A workspace project ID. On PUT omission preserves the project and null clears the project and milestone. Changing projects clears the previous milestone unless a new one is supplied. }
+        milestone_id: { type: [string, 'null'], description: A milestone ID in the selected project. On PUT omission preserves the milestone when the project stays the same and null clears the milestone. }
+    LabelRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, description: Trimmed to 1 to 50 characters. Unique ignoring case within the workspace., example: Urgent }
+    ProjectRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, description: Trimmed to 1 to 200 characters., example: Launch }
+        description: { type: [string, 'null'], description: Optional. Up to 2000 characters after trimming. }
+        status: { type: [string, 'null'], enum: [active, archived, null], description: Missing or null defaults to active on create and preserves the status on update. }
+    MilestoneRequest:
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title: { type: string, minLength: 1, description: Trimmed to 1 to 200 characters., example: Publish beta }
+        description: { type: [string, 'null'], description: Optional. Up to 2000 characters after trimming. }
+        due_at: { type: [string, 'null'], format: date-time, description: Optional RFC 3339 timestamp returned in UTC. }
+        completed: { type: boolean, default: false }
     JournalRequest:
       type: object
       additionalProperties: false
@@ -628,7 +981,7 @@ components:
         previous_owner_role: { type: string, enum: [admin] }
     Todo:
       type: object
-      required: [id, title, description, completed, assignee_id, due_at, created_at]
+      required: [id, title, description, completed, assignee_id, due_at, project_id, milestone_id, created_at]
       properties:
         id: { type: string }
         title: { type: string }
@@ -636,7 +989,39 @@ components:
         completed: { type: boolean }
         assignee_id: { type: [string, 'null'] }
         due_at: { type: [string, 'null'], format: date-time }
+        project_id: { type: [string, 'null'] }
+        milestone_id: { type: [string, 'null'] }
         created_at: { type: string, format: date-time }
+    Label:
+      type: object
+      required: [id, workspace_id, name, created_at]
+      properties:
+        id: { type: string }
+        workspace_id: { type: string }
+        name: { type: string }
+        created_at: { type: string, format: date-time }
+    Project:
+      type: object
+      required: [id, workspace_id, name, description, status, created_at, updated_at]
+      properties:
+        id: { type: string }
+        workspace_id: { type: string }
+        name: { type: string }
+        description: { type: string }
+        status: { type: string, enum: [active, archived] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    Milestone:
+      type: object
+      required: [id, project_id, workspace_id, title, description, due_at, completed]
+      properties:
+        id: { type: string }
+        project_id: { type: string }
+        workspace_id: { type: string }
+        title: { type: string }
+        description: { type: string }
+        due_at: { type: [string, 'null'], format: date-time }
+        completed: { type: boolean }
     JournalEntry:
       type: object
       required: [id, title, body, created_at]
@@ -684,6 +1069,21 @@ components:
         - { $ref: '#/components/schemas/Envelope' }
         - type: object
           properties: { data: { $ref: '#/components/schemas/ReadingListItem' } }
+    LabelEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+        - type: object
+          properties: { data: { $ref: '#/components/schemas/Label' } }
+    ProjectEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+        - type: object
+          properties: { data: { $ref: '#/components/schemas/Project' } }
+    MilestoneEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+        - type: object
+          properties: { data: { $ref: '#/components/schemas/Milestone' } }
   responses:
     ProbeOK:
       description: Probe succeeded.
@@ -818,9 +1218,84 @@ components:
                 properties:
                   data: { type: array, items: { $ref: '#/components/schemas/ReadingListItem' } }
                   metadata: { $ref: '#/components/schemas/PageMetadata' }
+    LabelCreated:
+      headers: *standardResponseHeaders
+      description: Label created.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/LabelEnvelope' }
+          example: { status_code: 201, data: { id: lbl-1, workspace_id: ws-1, name: Urgent, created_at: '2026-12-10T06:00:00Z' }, message: label created, metadata: null }
+    LabelOK:
+      headers: *standardResponseHeaders
+      description: Label returned.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/LabelEnvelope' }
+    LabelPage:
+      headers: *standardResponseHeaders
+      description: Labels in ascending ID order.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: '#/components/schemas/Envelope' }
+              - type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Label' } }
+                  metadata: { $ref: '#/components/schemas/PageMetadata' }
+    ProjectCreated:
+      headers: *standardResponseHeaders
+      description: Project created.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ProjectEnvelope' }
+          example: { status_code: 201, data: { id: prj-1, workspace_id: ws-1, name: Launch, description: '', status: active, created_at: '2026-12-10T06:00:00Z', updated_at: '2026-12-10T06:00:00Z' }, message: project created, metadata: null }
+    ProjectOK:
+      headers: *standardResponseHeaders
+      description: Project returned.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ProjectEnvelope' }
+    ProjectPage:
+      headers: *standardResponseHeaders
+      description: Projects in ascending ID order.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: '#/components/schemas/Envelope' }
+              - type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Project' } }
+                  metadata: { $ref: '#/components/schemas/PageMetadata' }
+    MilestoneCreated:
+      headers: *standardResponseHeaders
+      description: Milestone created.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/MilestoneEnvelope' }
+          example: { status_code: 201, data: { id: ms-1, project_id: prj-1, workspace_id: ws-1, title: Publish beta, description: '', due_at: null, completed: false }, message: milestone created, metadata: null }
+    MilestoneOK:
+      headers: *standardResponseHeaders
+      description: Milestone returned.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/MilestoneEnvelope' }
+    MilestonePage:
+      headers: *standardResponseHeaders
+      description: Milestones in ascending ID order.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: '#/components/schemas/Envelope' }
+              - type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Milestone' } }
+                  metadata: { $ref: '#/components/schemas/PageMetadata' }
     NoContent:
       headers: *standardResponseHeaders
-      description: Deleted successfully; response body is empty.
+      description: Operation succeeded with an empty response body.
     BadRequest:
       headers: *standardResponseHeaders
       description: Malformed JSON, unknown field/query parameter, or invalid path/pagination input.
@@ -839,7 +1314,7 @@ components:
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
     Conflict:
       headers: *standardResponseHeaders
-      description: Membership or ownership constraint conflict.
+      description: Membership or ownership conflict, duplicate workspace label name, or concurrent todo assignment change.
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
     PayloadTooLarge:
       headers: *standardResponseHeaders

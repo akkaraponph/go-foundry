@@ -21,8 +21,8 @@ APP_HTTP_ADDR=:8080 go run ./cmd/api
 
 Invalid configuration stops startup immediately.
 
-PostgreSQL is required. The API is PostgreSQL-backed and workspace scoped:
-there is no in-memory mode and no unauthenticated route besides the probes. Set
+The API requires PostgreSQL 18 or newer with a UTF-8 database. Workspace resources use a tenant-scoped database connection.
+Set
 `APP_DATABASE_DSN` (a runtime role that is neither the table owner, a
 superuser, nor `BYPASSRLS`) and the `APP_JWT_*` settings (see `.env.example`),
 and run the migrations first (below). Startup fails with a descriptive error
@@ -37,8 +37,15 @@ server never migrates the schema itself and never falls back to another store.
 | GET, POST | `/workspaces/:workspaceID/members` | List members; add a member |
 | PATCH, DELETE | `/workspaces/:workspaceID/members/:userID` | Change a role; remove a member |
 | POST | `/workspaces/:workspaceID/ownership-transfers` | Transfer ownership |
-| GET, POST | `/workspaces/:workspaceID/todos` | List (filter by assignee, completion, due date) and create todos (`title`, `description`, `completed`, `assignee_id`, `due_at`) |
-| GET, PUT, DELETE | `/workspaces/:workspaceID/todos/:id` | Read, replace, delete a todo |
+| GET, POST | `/workspaces/:workspaceID/todos` | List and create todos. Filter by label, project, milestone, assignee, completion, and due date. |
+| GET, PUT, DELETE | `/workspaces/:workspaceID/todos/:id` | Read, update, or delete a todo |
+| GET, POST | `/workspaces/:workspaceID/labels` | List and create workspace labels |
+| PATCH, DELETE | `/workspaces/:workspaceID/labels/:labelID` | Rename or delete a label |
+| PUT, DELETE | `/workspaces/:workspaceID/todos/:id/labels/:labelID` | Attach or remove a label idempotently |
+| GET, POST | `/workspaces/:workspaceID/projects` | List and create workspace projects |
+| GET, PUT, DELETE | `/workspaces/:workspaceID/projects/:projectID` | Read, update, or delete a project |
+| GET, POST | `/workspaces/:workspaceID/projects/:projectID/milestones` | List and create project milestones |
+| GET, PUT, DELETE | `/workspaces/:workspaceID/projects/:projectID/milestones/:milestoneID` | Read, update, or delete a milestone |
 | GET, POST | `/workspaces/:workspaceID/journal-entries` | List and create journal entries (`title`, `body`) |
 | GET, PUT, DELETE | `/workspaces/:workspaceID/journal-entries/:id` | Read, replace, delete an entry |
 | GET, POST | `/workspaces/:workspaceID/reading-list/items` | List and create reading list items (`title`, `url`, `read`) |
@@ -91,7 +98,9 @@ the acting user and the workspace, and the service authorizes the actor first.
 | --- | --- | --- |
 | `app.Workspaces` | `tenantports.WorkspaceService` | `CreateWorkspace`, `ListWorkspaces`, `AddMember`, `Require`, ... |
 | `app.Users` | `coreports.UserService` | `CreateUser`, `GetUserByID`, `ListUsers` |
-| `app.Todo` | `todoports.TenantTodoService` | `Create`, `GetByID`, `List`, `ListFiltered`, `Update`, `Delete` |
+| `app.Todo` | `todoports.TenantTodoService` | Create, read, filter, update, and delete todos |
+| `app.Labels` | `todoports.TenantLabelService` | Manage workspace labels and todo associations |
+| `app.Projects` | `todoports.TenantProjectService` | Manage workspace projects and milestones |
 | `app.Journal` | `journalports.TenantEntryService` | `Create`, `GetByID`, `List`, `Update`, `Delete` |
 | `app.ReadingList` | `readingports.TenantItemService` | `Create`, `GetByID`, `List`, `Update`, `Delete` |
 
@@ -120,8 +129,10 @@ Each use case runs in one PostgreSQL transaction owned by the service; see
   [internal/platform/database/migrations](internal/platform/database/migrations/README.md)).
 - **Workspace multi-tenancy:** `internal/modules/tenant` implements workspace
   creation, membership lifecycle, RBAC (`owner`, `admin`, `member`), and
-  ownership transfer; the Todo, Journal and Reading List modules keep their
-  data in tenant-scoped PostgreSQL repositories (`adapters/postgres`) under RLS.
+  ownership transfer. The Todo, Journal, and Reading List modules use
+  tenant-scoped PostgreSQL repositories under RLS. The Todo module also owns
+  labels, projects, and milestones. A todo can carry multiple labels and belong
+  to one project with an optional milestone from that project.
 - **Local Docker Compose stacks:** [cmd/tools](cmd/tools/README.md) provides
   localhost-bound Compose stacks for PostgreSQL 18, Grafana Loki + Alloy +
   Grafana, and Redpanda. The tools guide also covers the PostgreSQL 19

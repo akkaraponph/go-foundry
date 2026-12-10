@@ -7,8 +7,8 @@ The project organizes application logic into Hexagonal Architecture (Ports and A
 | Entry point | What it wires |
 | --- | --- |
 | [`internal/adapters/bootstrap.BuildAPI`](../../internal/adapters/bootstrap/tenant_api.go) | Validates `cfg.RuntimeMode` and calls `NewTenantAPI`. The only mode is `tenant`; `legacy` and unknown values are startup errors. |
-| [`internal/adapters/bootstrap.NewTenantAPI`](../../internal/adapters/bootstrap/tenant_api.go) | Validates the JWT settings (`pkg/jwt`), builds the shared `runtime`, and wires Fiber v3 (`1 MiB` body limit, `10s` read/write timeouts, `30s` idle timeout), panic recovery, `helmet` headers, shared HTTP correlation middleware and tenant bearer JWT middleware, `/health` + `/readyz`, a `300/min` per-IP limiter, and the `/workspaces`, todo, journal, and reading list routes. Closes the runtime (event bus, then pool) in `OnPostShutdown`. |
-| [`internal/adapters/bootstrap.NewApp`](../../internal/adapters/bootstrap/app.go) | The same `runtime` for in-process Go callers: `Workspaces`, `Users`, `Todo`, `Journal`, and `ReadingList` services. Returns a startup error instead of falling back to another store; `Close()` releases the pool. |
+| [`internal/adapters/bootstrap.NewTenantAPI`](../../internal/adapters/bootstrap/tenant_api.go) | Validates the JWT settings (`pkg/jwt`), builds the shared `runtime`, and wires Fiber v3 (`1 MiB` body limit, `10s` read/write timeouts, `30s` idle timeout), panic recovery, `helmet` headers, shared HTTP correlation middleware and tenant bearer JWT middleware, `/health` + `/readyz`, a `300/min` per-IP limiter, and the `/workspaces`, todo, label, project, milestone, journal, and reading list routes. Closes the runtime (event bus, then pool) in `OnPostShutdown`. |
+| [`internal/adapters/bootstrap.NewApp`](../../internal/adapters/bootstrap/app.go) | The same `runtime` for in-process Go callers: `Workspaces`, `Users`, `Todo`, `Labels`, `Projects`, `Journal`, and `ReadingList` services. Returns a startup error instead of falling back to another store; `Close()` releases the pool. |
 | [`internal/adapters/bootstrap.newRuntime`](../../internal/adapters/bootstrap/runtime.go) | Opens the one connection pool, runs `database.VerifyTenantSchemaReady` (tables, finalized `tenant_id` columns, active-owner index, RLS policies, and a runtime role that is not superuser or `BYPASSRLS`), builds the event bus, and constructs every service and repository on one shared `store.UnitOfWork`. It never migrates. |
 
 The HTTP server process starts at [`cmd/api`](../../cmd/api/main.go), loads settings via [`internal/shared/configs.Load`](../../internal/shared/configs/config.go), initializes the `zap`-backed `slog` logger and optional Loki sink via [`internal/platform/logging.New`](../../internal/platform/logging/logging.go), and calls `bootstrap.BuildAPI`. Handlers bind and validate HTTP input, derive a 5-second timeout from `c.Context()`, call their inbound service port, and map errors to client-safe responses through [`internal/platform/httpresponse`](../../internal/platform/httpresponse/response.go).
@@ -66,7 +66,7 @@ flowchart LR
 | Package tree | Role |
 | --- | --- |
 | [`internal/modules/core`](../../internal/modules/core) | `User` and `Todo` entities (`domain`), `user.created.v1` event (`domain/events`), ports (`ports`), `UserService` (`services`), and the PostgreSQL `UserRepository` (`adapters/postgres`). |
-| [`internal/modules/todo`](../../internal/modules/todo) | Workspace-scoped todos: ports, `TenantService`, PostgreSQL repository (`adapters/postgres`), and Fiber handlers. |
+| [`internal/modules/todo`](../../internal/modules/todo) | Workspace-scoped todos, labels, projects, and milestones. The services share the PostgreSQL adapter in `adapters/repositories` and use separate HTTP handlers. |
 | [`internal/modules/journal`](../../internal/modules/journal) | Workspace-scoped journal entries: `domain`, `ports`, `TenantService`, PostgreSQL repository (`adapters/postgres`), and Fiber handlers (`adapters/handlers`). |
 | [`internal/modules/reading_list`](../../internal/modules/reading_list) | Workspace-scoped reading list: `domain`, `ports`, `TenantService`, PostgreSQL repository (`adapters/postgres`), and Fiber handlers (`adapters/handlers`). |
 | [`internal/modules/tenant`](../../internal/modules/tenant) | Workspace multi-tenancy control plane: `Workspace` and `Membership` domain rules (`owner`, `admin`, `member` roles and permissions), `ports` (`inbound.go`, `outbound.go`, `types.go`), application service, PostgreSQL repository (`adapters/repository`), and Fiber HTTP handlers (`adapters/handlers`). |
@@ -82,7 +82,9 @@ Application methods return `mo.Result[T]` (`github.com/samber/mo`) and use expli
 | Module / Port | Input type | Service methods | Editable fields and validation |
 | --- | --- | --- | --- |
 | [`ports.UserService`](../../internal/modules/core/ports/user_ports.go) | `ports.CreateUserInput` | `CreateUser`, `GetUserByID`, `ListUsers` | `Name` (required, 1 to 100 bytes trimmed) and `Email` (required, plain address up to 254 bytes, case-insensitively unique, enforced by a unique index on `lower(email)`). |
-| [`todoports.TenantTodoService`](../../internal/modules/todo/ports/inbound.go) | `ports.TodoInput` | `Create`, `GetByID`, `List`, `Update`, `Delete` (each takes the actor and workspace) | `Title` required; `Description` optional; `Completed` boolean. |
+| [`todoports.TenantTodoService`](../../internal/modules/todo/ports/inbound.go) | `ports.TodoInput` | `Create`, `GetByID`, `List`, `Update`, `Delete` (each takes the actor and workspace) | `Title` required. Project and milestone assignments are optional. |
+| [`todoports.TenantLabelService`](../../internal/modules/todo/ports/labels.go) | Label name and scoped IDs | Label CRUD and todo association operations | Workspace-local case-insensitive names and idempotent association writes. |
+| [`todoports.TenantProjectService`](../../internal/modules/todo/ports/projects.go) | `ProjectInput`, `MilestoneInput` | Project and milestone CRUD | A milestone belongs to a workspace project. |
 | [`journalports.TenantEntryService`](../../internal/modules/journal/ports/ports.go) | `journalports.EntryInput` | `Create`, `GetByID`, `List`, `Update`, `Delete` | `Title` and `Body` required (HTTP handler enforces max 200 and 10,000 bytes). |
 | [`readingports.TenantItemService`](../../internal/modules/reading_list/ports/inbound.go) | `readingports.ItemInput` | `Create`, `GetByID`, `List`, `Update`, `Delete` | `Title` required; `URL` required absolute `http`/`https` URL with host and no credentials; `Read` boolean. |
 | [`tenantports.WorkspaceService`](../../internal/modules/tenant/ports/inbound.go) | `tenantports.AddMemberInput` | `EnsureProvisionedUser`, `Require`, `CreateWorkspace`, `ListWorkspaces`, `ListMembers`, `AddMember`, `ChangeMemberRole`, `RemoveMember`, `TransferOwnership` | Workspace `Name` required; roles `owner`, `admin`, `member`; single active owner invariant enforced under workspace row lock. |
@@ -118,9 +120,25 @@ Repository  conn, inTx, err := store.Work(txCtx, r.uow.DB())          // joins t
 
 After `Authorizer.Require` returns a verified `tenant.Access`, the service opens its transaction and calls [`helpers.BindTenant`](../../internal/shared/helpers/tenant_scope.go), which sets the transaction-local `app.tenant_id` with `SELECT set_config('app.tenant_id', ?, true)` **inside that same transaction** and returns a context carrying the scope. It fails closed for a canceled context, blank access, no transaction, a closed or foreign transaction, and a transaction already bound to another tenant. Repositories still filter every query by `tenant_id` (defense in depth) alongside PostgreSQL `ENABLE` / `FORCE ROW LEVEL SECURITY` policies, and `RequireTenant` rejects a repository call whose tenant differs from the bound one. Because the setting is transaction-local, a pooled connection never carries a tenant into its next use.
 
+### Todo organization
+
+Labels have a case-folded unique index per workspace. The association key is
+`(tenant_id, todo_id, label_id)`, and both foreign keys include `tenant_id`.
+An attach uses PostgreSQL `ON CONFLICT DO NOTHING`. Both attachment operations
+lock the referenced todo and label until the transaction commits. Deleting a
+label or todo cascades to its associations.
+
+Projects and milestones use composite workspace foreign keys. A todo's
+milestone foreign key includes its project ID. Todo assignment takes key-share
+locks in project-then-milestone order. When an update changes assignments, a
+conditional write checks that the previous assignment still holds. An update
+with both fields omitted preserves their current database values. Deleting a
+milestone sets only the todo's milestone column to null. Deleting a project
+clears both todo columns in a trigger and cascades to the project's milestones.
+
 ### Schema, migrations, and startup readiness
 
-1. **Two-step schema migrations** ([`migrations.Run`](../../internal/platform/database/migrations/README.md)): acquires a PostgreSQL advisory lock, runs GORM `AutoMigrate` for additive model changes in [`database/models`](../../internal/platform/database/models), then applies Goose SQL migrations in [`migrations/migrators/sql`](../../internal/platform/database/migrations/migrators/sql) (`00001` baseline through `00004` tenant constraints and RLS policies). Run it as a deployment step with a schema-owning role; the API never migrates.
+1. **Two-step schema migrations** ([`migrations.Run`](../../internal/platform/database/migrations/README.md)): acquires a PostgreSQL advisory lock, runs GORM `AutoMigrate` for additive model changes in [`database/models`](../../internal/platform/database/models), then applies Goose SQL migrations in [`migrations/migrators/sql`](../../internal/platform/database/migrations/migrators/sql) (`00001` baseline through `00006`, including label, project, and milestone integrity and RLS). Run it as a deployment step with a schema-owning role; the API never migrates.
 2. **Control plane:** [`internal/modules/tenant`](../../internal/modules/tenant) creates workspaces with an initial `owner` membership atomically, locks workspace rows during membership and ownership changes, and logs authorization denials with `correlation_id`, `actor_id`, and `tenant_id`.
 3. **Readiness:** `database.VerifyTenantSchemaReady` runs at startup (see `newRuntime`). Connection pools are opened once at startup, owned by the runtime, and closed on shutdown or `App.Close`.
 

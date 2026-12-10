@@ -325,3 +325,33 @@ func TestTodoHandlerListFiltersAndValidation(t *testing.T) {
 		t.Fatalf("GET internal err = %d %s, want 500 without details", code, raw)
 	}
 }
+
+func TestTodoHandlerOrganizationFieldsAndFilters(t *testing.T) {
+	svc := &spyTodoService{}
+	app := newTestTodoApp(t, "u-actor", stubAuthorizer{allowTenant: "ws-1"}, svc)
+
+	path := "/workspaces/ws-1/todos/td-1"
+	code, body := doTodoRequest(t, app, http.MethodPut, path, `{"title":"x","project_id":" p-1 ","milestone_id":null}`)
+	if code != http.StatusOK || svc.lastInput.ProjectID == nil || *svc.lastInput.ProjectID != "p-1" ||
+		!svc.lastInput.ProjectIDSet || !svc.lastInput.MilestoneIDSet || svc.lastInput.MilestoneID != nil {
+		t.Fatalf("PUT explicit assignment = %d %s, input %+v", code, body, svc.lastInput)
+	}
+	code, body = doTodoRequest(t, app, http.MethodPut, path, `{"title":"x"}`)
+	if code != http.StatusOK || svc.lastInput.ProjectIDSet || svc.lastInput.MilestoneIDSet {
+		t.Fatalf("PUT omitted assignment = %d %s, input %+v", code, body, svc.lastInput)
+	}
+	for _, field := range []string{"project_id", "milestone_id"} {
+		code, body = doTodoRequest(t, app, http.MethodPut, path, `{"title":"x","`+field+`":" "}`)
+		if code != http.StatusUnprocessableEntity {
+			t.Fatalf("PUT blank %s = %d %s; want 422", field, code, body)
+		}
+	}
+
+	code, body = doTodoRequest(t, app, http.MethodGet, "/workspaces/ws-1/todos?label_id=%20l-1&project_id=p-1&milestone_id=m-1&completed=false&page=2&page_size=1", "")
+	filter := svc.lastFilter
+	if code != http.StatusOK || filter.LabelID == nil || *filter.LabelID != "l-1" ||
+		filter.ProjectID == nil || *filter.ProjectID != "p-1" || filter.MilestoneID == nil || *filter.MilestoneID != "m-1" ||
+		filter.Completed == nil || *filter.Completed || svc.lastPage != 2 || svc.lastPageSize != 1 {
+		t.Fatalf("GET composed filter = %d %s; filter %+v", code, body, filter)
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	coreports "go-foundry/internal/modules/core/ports"
 	"go-foundry/internal/modules/reading_list/domain"
@@ -48,7 +49,7 @@ func (s *ReadingListService) Create(ctx context.Context, actor coreports.UserID,
 	if err != nil {
 		return mo.Err[domain.Item](err)
 	}
-	record, err := domain.NewItem(helpers.WithIDGenerator(), input.Title, input.URL, input.Read, helpers.WithClock())
+	record, err := domain.NewItem(helpers.WithIDGenerator(), input.Title, input.URL, input.Read, helpers.WithClock().Truncate(time.Microsecond))
 	if err != nil {
 		return mo.Err[domain.Item](mapTenantDomainError(err))
 	}

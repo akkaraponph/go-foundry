@@ -43,6 +43,8 @@ type runtime struct {
 	workspaces tenantports.WorkspaceService
 	users      coreports.UserService
 	todos      todoports.TenantTodoService
+	labels     todoports.TenantLabelService
+	projects   todoports.TenantProjectService
 	journal    journalports.TenantEntryService
 	reading    readingports.TenantItemService
 }
@@ -98,9 +100,11 @@ func newRuntime(ctx context.Context, dbCfg configs.Database, logger *slog.Logger
 		users: coreservices.NewUserServiceWithOutboxPublisher(
 			userpg.NewUserRepository(uow), userpg.NewOutboxRepository(uow), uow, eventsadapter.Publisher{Bus: bus}, logger,
 		),
-		todos:   todoservices.NewTodoService(workspaceAuth, uow, todoRepo),
-		journal: journalservices.NewJournalService(workspaceAuth, uow, journalpg.NewJournalEntryRepository(uow)),
-		reading: readingservices.NewReadingListService(workspaceAuth, uow, readingpg.NewReadingListRepository(uow)),
+		todos:    todoservices.NewTodoService(workspaceAuth, uow, todoRepo),
+		labels:   todoservices.NewLabelService(workspaceAuth, uow, todoRepo),
+		projects: todoservices.NewProjectService(workspaceAuth, uow, todoRepo),
+		journal:  journalservices.NewJournalService(workspaceAuth, uow, journalpg.NewJournalEntryRepository(uow)),
+		reading:  readingservices.NewReadingListService(workspaceAuth, uow, readingpg.NewReadingListRepository(uow)),
 	}, nil
 }
 

@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	coredomain "go-foundry/internal/modules/core/domain"
 	coreports "go-foundry/internal/modules/core/ports"
+	"go-foundry/internal/modules/todo/domain"
 	"go-foundry/internal/modules/todo/ports"
 	"go-foundry/internal/platform/database/store"
 	apperrors "go-foundry/internal/shared/errors"
@@ -17,12 +19,13 @@ import (
 )
 
 var (
-	errTodoNotFound      = apperrors.NotFound("todo.not_found", "todo not found")
-	errInvalidTodo       = apperrors.Invalid("todo.invalid", "invalid todo title or description")
-	errInvalidID         = apperrors.Invalid("todo.invalid_id", "invalid todo id")
-	errInvalidAssignee   = apperrors.Invalid("todo.invalid_assignee", "invalid todo assignee")
-	errAssigneeNotMember = apperrors.Invalid("todo.assignee_not_member", "assignee must be an active workspace member")
-	errInvalidFilter     = apperrors.Invalid("todo.invalid_filter", "invalid todo filter")
+	errTodoNotFound          = apperrors.NotFound("todo.not_found", "todo not found")
+	errInvalidTodo           = apperrors.Invalid("todo.invalid", "invalid todo title or description")
+	errInvalidID             = apperrors.Invalid("todo.invalid_id", "invalid todo id")
+	errInvalidAssignee       = apperrors.Invalid("todo.invalid_assignee", "invalid todo assignee")
+	errAssigneeNotMember     = apperrors.Invalid("todo.assignee_not_member", "assignee must be an active workspace member")
+	errTodoAssignmentChanged = apperrors.Conflict("todo.assignment_changed", "todo project assignment changed concurrently")
+	errInvalidFilter         = apperrors.Invalid("todo.invalid_filter", "invalid todo filter")
 )
 
 var _ ports.TenantTodoService = (*TodoService)(nil)
@@ -58,7 +61,7 @@ func (s *TodoService) Create(ctx context.Context, actor coreports.UserID, tenant
 		input.Completed,
 		input.AssigneeID,
 		input.DueAt,
-		helpers.WithClock(),
+		helpers.WithClock().Truncate(time.Microsecond),
 	)
 	if err != nil {
 		return mo.Err[coredomain.Todo](mapTodoError(err))
@@ -77,6 +80,9 @@ func (s *TodoService) Create(ctx context.Context, actor coreports.UserID, tenant
 			if !active {
 				return errAssigneeNotMember
 			}
+		}
+		if _, err := s.assignTodo(txCtx, access.TenantID, &record, coredomain.Todo{}, input); err != nil {
+			return err
 		}
 		if err := s.repo.CreateTodo(txCtx, access.TenantID, record); err != nil {
 			return mapTodoError(err)
@@ -201,10 +207,15 @@ func (s *TodoService) Update(ctx context.Context, actor coreports.UserID, tenant
 				return errAssigneeNotMember
 			}
 		}
-		if err := s.repo.UpdateTodo(txCtx, access.TenantID, updated); err != nil {
+		previous, err := s.assignTodo(txCtx, access.TenantID, &updated, existing, input)
+		if err != nil {
+			return err
+		}
+		saved, err := s.repo.UpdateTodo(txCtx, access.TenantID, updated, previous)
+		if err != nil {
 			return mapTodoError(err)
 		}
-		out = updated
+		out = saved
 		return nil
 	}); err != nil {
 		return mo.Err[coredomain.Todo](err)
@@ -245,6 +256,20 @@ func normalizeTodoFilter(filter ports.TodoFilter) (ports.TodoFilter, error) {
 		Completed:  filter.Completed,
 		HasDueDate: filter.HasDueDate,
 	}
+	for _, filterID := range []struct {
+		input  *string
+		target **string
+	}{
+		{filter.LabelID, &out.LabelID}, {filter.ProjectID, &out.ProjectID}, {filter.MilestoneID, &out.MilestoneID},
+	} {
+		if filterID.input != nil {
+			id, ok := domain.NormalizeResourceID(*filterID.input)
+			if !ok {
+				return ports.TodoFilter{}, errInvalidFilter
+			}
+			*filterID.target = &id
+		}
+	}
 	if filter.AssigneeID != nil {
 		trimmed := strings.TrimSpace(*filter.AssigneeID)
 		if trimmed == "" {
@@ -279,6 +304,8 @@ func mapTodoError(err error) error {
 	switch {
 	case errors.Is(err, coreports.ErrTodoNotFound):
 		return errTodoNotFound.Wrap(err)
+	case errors.Is(err, coreports.ErrTodoAssignmentChanged):
+		return errTodoAssignmentChanged.Wrap(err)
 	case errors.Is(err, coreports.ErrTodoAssigneeNotMember):
 		return errAssigneeNotMember.Wrap(err)
 	case errors.Is(err, coredomain.ErrInvalidTodo):

@@ -1,10 +1,10 @@
 # Backend developer guide
 
-This Go modular monolith runs a Fiber v3 HTTP API (`cmd/api`) backed by PostgreSQL. It has one runtime mode: bearer-JWT-authenticated, workspace-scoped endpoints (`/workspaces/...` for membership, todos, journal entries, and reading list items) protected by Row-Level Security, plus the `/health` and `/readyz` probes. The earlier in-memory `legacy` mode was removed. The same services are available to Go callers through `bootstrap.NewApp(ctx, cfg, logger)`.
+This Go modular monolith runs a Fiber v3 HTTP API (`cmd/api`) backed by PostgreSQL. It has one runtime mode: bearer-JWT-authenticated, workspace-scoped endpoints (`/workspaces/...` for membership, todos, labels, projects, milestones, journal entries, and reading list items) protected by Row-Level Security, plus the `/health` and `/readyz` probes. The earlier in-memory `legacy` mode was removed. The same services are available to Go callers through `bootstrap.NewApp(ctx, cfg, logger)`.
 
 ## Run locally
 
-From the repository root, use Go 1.27.4 or a newer compatible toolchain. Declared dependencies (`fiber/v3`, `samber/mo`, `viper`, `zap`, `gorm`, `goose/v3`, `jwt/v5`, `x/crypto`) live in [go.mod](../go.mod). The server needs PostgreSQL 18 or newer (the integration suite targets 19) and JWT settings; configuration is validated at startup.
+From the repository root, use Go 1.27.4 or a newer compatible toolchain. Declared dependencies (`fiber/v3`, `samber/mo`, `viper`, `zap`, `gorm`, `goose/v3`, `jwt/v5`, `x/crypto`) live in [go.mod](../go.mod). The server needs a UTF-8 database on PostgreSQL 18 or newer (the integration suite targets 19) and JWT settings; configuration is validated at startup.
 
 1. Follow [cmd/tools/README.md](../cmd/tools/README.md) to start local PostgreSQL and set local-only DSNs/JWT values in the ignored `.env` file.
 2. Run `go run ./cmd/tools/dbsetup` to create the separate migrator/runtime roles, apply forward migrations, and verify runtime readiness. The server never migrates the schema at startup.
@@ -55,7 +55,7 @@ Press Ctrl+C to stop the server. The [API entry point](../cmd/api/main.go) handl
 
 ## Work with the project
 
-- [HTTP API](http-api.md) covers requests, responses, validation, pagination, rate limits, and examples for `/health`, `/workspaces`, and the workspace-scoped todo, journal, and reading list routes; [OpenAPI](openapi.yaml) is the machine-readable contract.
+- [HTTP API](http-api.md) covers requests, responses, validation, pagination, rate limits, and examples for `/health`, `/workspaces`, and the workspace-scoped todo, label, project, milestone, journal, and reading list routes; [OpenAPI](openapi.yaml) is the machine-readable contract.
 - [Add an API resource](adding-api-resource.md) walks through the domain, ports, service, PostgreSQL adapter, Fiber handler, bootstrap wiring, and verification steps for a new workspace-scoped resource.
 - [Database lifecycle and recovery](database-lifecycle.md) documents probe behavior, pool bounds, transaction retry limits, event delivery limits, and deployment facts that still need confirmation.
 - [Architecture and Go services](architecture/architecture.md) maps runtime entry points, module boundaries, port contracts, the single PostgreSQL `UnitOfWork` transaction standard, RLS multi-tenancy, and the `user.created.v1` event.

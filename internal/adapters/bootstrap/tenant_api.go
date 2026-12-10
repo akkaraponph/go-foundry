@@ -132,6 +132,8 @@ func newTenantFiberApp(rt *runtime, verifier middlewares.TokenVerifier, logger *
 	app.Use("/workspaces", auth)
 	tenanthandlers.RegisterRoutes(app, tenanthandlers.NewWorkspaceHandler(workspaces))
 	todohandlers.RegisterTenantRoutes(app, todohandlers.NewTodoHandler(workspaces, rt.todos))
+	todohandlers.RegisterLabelRoutes(app, todohandlers.NewLabelHandler(workspaces, rt.labels))
+	todohandlers.RegisterProjectRoutes(app, todohandlers.NewProjectHandler(workspaces, rt.projects))
 	journalhandlers.RegisterTenantRoutes(app, journalhandlers.NewJournalHandler(workspaces, rt.journal))
 	readinghandlers.RegisterTenantRoutes(app, readinghandlers.NewReadingListHandler(workspaces, rt.reading))
 	return app

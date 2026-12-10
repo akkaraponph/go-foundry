@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	coreports "go-foundry/internal/modules/core/ports"
 	"go-foundry/internal/modules/journal/domain"
@@ -46,7 +47,7 @@ func (s *JournalService) Create(ctx context.Context, actor coreports.UserID, ten
 	if err != nil {
 		return mo.Err[domain.Entry](err)
 	}
-	record, err := domain.NewEntry(helpers.WithIDGenerator(), input.Title, input.Body, helpers.WithClock())
+	record, err := domain.NewEntry(helpers.WithIDGenerator(), input.Title, input.Body, helpers.WithClock().Truncate(time.Microsecond))
 	if err != nil {
 		return mo.Err[domain.Entry](mapEntryError(err))
 	}

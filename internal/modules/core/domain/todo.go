@@ -20,6 +20,8 @@ type Todo struct {
 	Completed   bool
 	AssigneeID  *string
 	DueAt       *time.Time
+	ProjectID   *string
+	MilestoneID *string
 	CreatedAt   time.Time
 }
 

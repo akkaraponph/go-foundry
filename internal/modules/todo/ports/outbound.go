@@ -13,8 +13,10 @@ type TenantTodoRepository interface {
 	GetTodoByID(ctx context.Context, tenantID coreports.TenantID, id string) (coredomain.Todo, error)
 	ListTodos(ctx context.Context, tenantID coreports.TenantID, filter TodoFilter, page, pageSize int) ([]coredomain.Todo, error)
 	CountTodos(ctx context.Context, tenantID coreports.TenantID, filter TodoFilter) (int, error)
-	UpdateTodo(ctx context.Context, tenantID coreports.TenantID, todo coredomain.Todo) error
+	UpdateTodo(ctx context.Context, tenantID coreports.TenantID, todo coredomain.Todo, previous *PreviousTodoAssignment) (coredomain.Todo, error)
 	DeleteTodo(ctx context.Context, tenantID coreports.TenantID, id string) error
+	LockProject(ctx context.Context, tenantID coreports.TenantID, projectID string) error
+	LockMilestone(ctx context.Context, tenantID coreports.TenantID, projectID, milestoneID string) error
 	LockActiveAssignee(ctx context.Context, tenantID coreports.TenantID, assigneeID coreports.UserID) (bool, error)
 	UnassignMemberTodos(ctx context.Context, tenantID coreports.TenantID, assigneeID coreports.UserID) error
 }
