@@ -79,6 +79,8 @@ flowchart LR
 
 Application methods return `mo.Result[T]` (`github.com/samber/mo`) and use explicit domain-specific method names. Call `.Get()` to unpack `(T, error)` and match errors with `errors.Is` or `apperrors.Is`. Outbound repository ports return standard Go errors, converted at the service boundary via `mo.TupleToResult`.
 
+The project uses [`samber/mo`](https://github.com/samber/mo) v1.17.0 for existing application service results, [`samber/lo`](https://github.com/samber/lo) v1.53.0 for the shared HTTP response slice mapper, and [`samber/do`](https://github.com/samber/do) v2.1.0 for the todo repository provider at bootstrap. The injector stays inside `internal/adapters/bootstrap`; service and repository APIs remain explicit and container-free.
+
 | Module / Port | Input type | Service methods | Editable fields and validation |
 | --- | --- | --- | --- |
 | [`ports.UserService`](../../internal/modules/core/ports/user_ports.go) | `ports.CreateUserInput` | `CreateUser`, `GetUserByID`, `ListUsers` | `Name` (required, 1 to 100 bytes trimmed) and `Email` (required, plain address up to 254 bytes, case-insensitively unique, enforced by a unique index on `lower(email)`). |
