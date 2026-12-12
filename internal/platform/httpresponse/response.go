@@ -7,6 +7,7 @@ package httpresponse
 
 import (
 	"github.com/gofiber/fiber/v3"
+	"github.com/samber/lo"
 )
 
 // Envelope is the JSON body of every API response. M is the metadata type.
@@ -76,11 +77,7 @@ func PageWithCount[T any](c fiber.Ctx, items []T, message string, page, pageSize
 // MapSlice maps each item to its response shape with fn. The result is never
 // nil, so an empty input marshals as [] rather than null.
 func MapSlice[S, D any](items []S, fn func(S) D) []D {
-	out := make([]D, 0, len(items))
-	for _, item := range items {
-		out = append(out, fn(item))
-	}
-	return out
+	return lo.Map(items, func(item S, _ int) D { return fn(item) })
 }
 
 // PageMapped maps items to response DTOs with fn and writes them with Page.

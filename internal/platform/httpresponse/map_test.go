@@ -20,6 +20,20 @@ func TestMapSliceNeverReturnsNil(t *testing.T) {
 	}
 }
 
+func TestMapSlicePreservesOrderDuplicatesAndInput(t *testing.T) {
+	input := []int{2, 1, 2}
+	got := MapSlice(input, func(value int) int { return value * 10 })
+	if len(got) != 3 || got[0] != 20 || got[1] != 10 || got[2] != 20 {
+		t.Fatalf("MapSlice = %v, want [20 10 20]", got)
+	}
+	if input[0] != 2 || input[1] != 1 || input[2] != 2 {
+		t.Fatalf("MapSlice mutated input: %v", input)
+	}
+	if got := MapSlice([]int{}, func(value int) int { return value }); got == nil || len(got) != 0 {
+		t.Fatalf("MapSlice(empty) = %#v, want non-nil empty slice", got)
+	}
+}
+
 func TestPageMappedEnvelopes(t *testing.T) {
 	app := fiber.New()
 	app.Get("/mapped", func(c fiber.Ctx) error {
