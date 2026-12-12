@@ -21,7 +21,6 @@ import (
 	tenantpg "go-foundry/internal/modules/tenant/adapters/repository"
 	tenantports "go-foundry/internal/modules/tenant/ports"
 	tenantservices "go-foundry/internal/modules/tenant/services"
-	todopg "go-foundry/internal/modules/todo/adapters/repositories"
 	todoports "go-foundry/internal/modules/todo/ports"
 	todoservices "go-foundry/internal/modules/todo/services"
 	"go-foundry/internal/platform/database"
@@ -91,7 +90,12 @@ func newRuntime(ctx context.Context, dbCfg configs.Database, logger *slog.Logger
 	}
 
 	uow := store.NewUnitOfWork(db)
-	todoRepo := todopg.NewTodoRepository(uow)
+	todoRepo, err := newTodoRepository(uow)
+	if err != nil {
+		_ = bus.Close()
+		_ = sqlDB.Close()
+		return nil, fmt.Errorf("todo repository setup: %w", err)
+	}
 	tenantRepo := tenantpg.NewWorkspaceRepository(uow)
 	workspaces := tenantservices.NewWorkspaceApplicationServiceWithCleanup(
 		tenantRepo, uow, todoRepo, logger,
