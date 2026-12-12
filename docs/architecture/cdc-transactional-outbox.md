@@ -104,3 +104,10 @@ This is a proposed design, not an integration-tested implementation. Topic namin
 - [PostgreSQL WAL](https://www.postgresql.org/docs/current/wal-intro.html)
 - [PostgreSQL logical replication](https://www.postgresql.org/docs/current/logical-replication.html)
 - [IBM Sarama](https://github.com/IBM/sarama)
+
+## In-app inbox boundary
+
+The consumer diagram describes an external integration option. Workspace
+notifications use [same-transaction inbox inserts](architecture.md#collaboration-transactions).
+They do not depend on CDC, a running broker or a consumer. The existing
+`user.created.v1` outbox and post-commit observer are unchanged.

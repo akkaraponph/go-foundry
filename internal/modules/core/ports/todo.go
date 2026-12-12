@@ -3,6 +3,8 @@ package ports
 import (
 	"errors"
 	"time"
+
+	"go-foundry/internal/modules/core/domain"
 )
 
 var (
@@ -13,13 +15,15 @@ var (
 
 // TodoInput contains the complete editable fields for a todo.
 type TodoInput struct {
-	Title       string
-	Description string
-	Completed   bool
-	AssigneeID  *string
-	DueAt       *time.Time
-	ProjectID   *string
-	MilestoneID *string
+	Recurrence    *domain.Recurrence
+	RecurrenceSet bool
+	Title         string
+	Description   string
+	Completed     bool
+	AssigneeID    *string
+	DueAt         *time.Time
+	ProjectID     *string
+	MilestoneID   *string
 
 	// A non-nil ID or an explicit Set flag changes that field. A Set flag
 	// with a nil ID clears it, and a missing field is preserved on update.

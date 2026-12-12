@@ -115,14 +115,14 @@ func VerifyTenantSchemaReady(ctx context.Context, db *gorm.DB) error {
 		WHERE table_schema = current_schema()
 		  AND table_type = 'BASE TABLE'
 		  AND table_name IN (
-			'users', 'outbox_events', 'tenants', 'tenant_memberships',
-			'reading_list_items', 'todos', 'journal_entries', 'labels', 'todo_labels', 'projects', 'milestones'
+			'users', 'outbox_events', 'invitations', 'notifications', 'tenants', 'tenant_memberships',
+			'reading_list_items', 'todos', 'journal_entries', 'labels', 'todo_labels', 'projects', 'milestones', 'todo_activities', 'todo_views'
 		  )
 	`).Scan(&tableCount).Error; err != nil {
 		return fmt.Errorf("verify tenant tables: %w", err)
 	}
-	if tableCount != 11 {
-		return fmt.Errorf("verify tenant schema: expected 11 required tables, found %d", tableCount)
+	if tableCount != 15 {
+		return fmt.Errorf("verify tenant schema: expected 15 required tables, found %d", tableCount)
 	}
 
 	var ownerIdxCount int64
@@ -139,19 +139,37 @@ func VerifyTenantSchemaReady(ctx context.Context, db *gorm.DB) error {
 		return errors.New("verify tenant schema: missing idx_tenant_memberships_active_owner")
 	}
 
+	var collaborationReady bool
+	if err := db.WithContext(checkCtx).Raw(`
+        SELECT count(*) = 3 AND EXISTS (
+            SELECT FROM pg_constraint WHERE conrelid='todos'::regclass
+                AND conname='recurrence_valid' AND convalidated
+        )
+        FROM pg_index
+        WHERE indisunique AND indisvalid AND (indrelid, indexrelid) IN (
+            ('invitations'::regclass, to_regclass('invitation_pending')),
+            ('notifications'::regclass, to_regclass('notification_once')),
+            ('todo_activities'::regclass, to_regclass('occurrence_once'))
+        )
+    `).Scan(&collaborationReady).Error; err != nil {
+		return fmt.Errorf("verify collaboration schema: %w", err)
+	}
+	if !collaborationReady {
+		return errors.New("missing collaboration constraints")
+	}
 	var nonNullCount int64
 	if err := db.WithContext(checkCtx).Raw(`
 		SELECT count(*)
 		FROM information_schema.columns
 		WHERE table_schema = current_schema()
-		  AND table_name IN ('reading_list_items', 'todos', 'journal_entries', 'labels', 'todo_labels', 'projects', 'milestones')
+		  AND table_name IN ('reading_list_items', 'todos', 'journal_entries', 'labels', 'todo_labels', 'projects', 'milestones', 'todo_activities', 'todo_views')
 		  AND column_name = 'tenant_id'
 		  AND is_nullable = 'NO'
 	`).Scan(&nonNullCount).Error; err != nil {
 		return fmt.Errorf("verify finalized tenant_id columns: %w", err)
 	}
-	if nonNullCount != 7 {
-		return fmt.Errorf("verify tenant schema: expected 7 finalized non-null tenant_id columns, found %d", nonNullCount)
+	if nonNullCount != 9 {
+		return fmt.Errorf("verify tenant schema: expected 9 finalized non-null tenant_id columns, found %d", nonNullCount)
 	}
 
 	type rlsCheck struct {
@@ -169,7 +187,7 @@ func VerifyTenantSchemaReady(ctx context.Context, db *gorm.DB) error {
 				FROM pg_class c
 				JOIN pg_namespace n ON n.oid = c.relnamespace
 				WHERE n.nspname = current_schema()
-				  AND c.relname IN ('reading_list_items', 'todos', 'journal_entries', 'labels', 'todo_labels', 'projects', 'milestones')
+				  AND c.relname IN ('reading_list_items', 'todos', 'journal_entries', 'labels', 'todo_labels', 'projects', 'milestones', 'todo_activities', 'todo_views')
 				  AND c.relrowsecurity = true
 				  AND (c.relowner <> r.oid OR c.relforcerowsecurity = true)
 				  AND EXISTS (
@@ -185,8 +203,8 @@ func VerifyTenantSchemaReady(ctx context.Context, db *gorm.DB) error {
 	if rls.RoleSuper || rls.RoleBypassRLS {
 		return errors.New("verify tenant schema: runtime database role must not be superuser or have BYPASSRLS")
 	}
-	if rls.EnforcedTables != 7 {
-		return fmt.Errorf("verify tenant schema: expected 7 RLS-enforced resource tables for current role, found %d", rls.EnforcedTables)
+	if rls.EnforcedTables != 9 {
+		return fmt.Errorf("verify tenant schema: expected 9 RLS-enforced resource tables for current role, found %d", rls.EnforcedTables)
 	}
 	return nil
 }

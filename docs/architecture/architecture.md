@@ -7,7 +7,7 @@ The project organizes application logic into Hexagonal Architecture (Ports and A
 | Entry point | What it wires |
 | --- | --- |
 | [`internal/adapters/bootstrap.BuildAPI`](../../internal/adapters/bootstrap/tenant_api.go) | Validates `cfg.RuntimeMode` and calls `NewTenantAPI`. The only mode is `tenant`; `legacy` and unknown values are startup errors. |
-| [`internal/adapters/bootstrap.NewTenantAPI`](../../internal/adapters/bootstrap/tenant_api.go) | Validates the JWT settings (`pkg/jwt`), builds the shared `runtime`, and wires Fiber v3 (`1 MiB` body limit, `10s` read/write timeouts, `30s` idle timeout), panic recovery, `helmet` headers, shared HTTP correlation middleware and tenant bearer JWT middleware, `/health` + `/readyz`, a `300/min` per-IP limiter, and the `/workspaces`, todo, label, project, milestone, journal, and reading list routes. Closes the runtime (event bus, then pool) in `OnPostShutdown`. |
+| [`internal/adapters/bootstrap.NewTenantAPI`](../../internal/adapters/bootstrap/tenant_api.go) | Validates the JWT settings (`pkg/jwt`), builds the shared `runtime`, and wires Fiber v3 (`1 MiB` body limit, `10s` read/write timeouts, `30s` idle timeout), panic recovery, `helmet` headers, shared HTTP correlation middleware and tenant bearer JWT middleware, `/health` + `/readyz`, a `300/min` per-IP limiter, and the inbox, invitation, saved view, activity, `/workspaces`, todo, label, project, milestone, journal, and reading list routes. Closes the runtime (event bus, then pool) in `OnPostShutdown`. |
 | [`internal/adapters/bootstrap.NewApp`](../../internal/adapters/bootstrap/app.go) | The same `runtime` for in-process Go callers: `Workspaces`, `Users`, `Todo`, `Labels`, `Projects`, `Journal`, and `ReadingList` services. Returns a startup error instead of falling back to another store; `Close()` releases the pool. |
 | [`internal/adapters/bootstrap.newRuntime`](../../internal/adapters/bootstrap/runtime.go) | Opens the one connection pool, runs `database.VerifyTenantSchemaReady` (tables, finalized `tenant_id` columns, active-owner index, RLS policies, and a runtime role that is not superuser or `BYPASSRLS`), builds the event bus, and constructs every service and repository on one shared `store.UnitOfWork`. It never migrates. |
 
@@ -89,7 +89,7 @@ Application methods return `mo.Result[T]` (`github.com/samber/mo`) and use expli
 | [`readingports.TenantItemService`](../../internal/modules/reading_list/ports/inbound.go) | `readingports.ItemInput` | `Create`, `GetByID`, `List`, `Update`, `Delete` | `Title` required; `URL` required absolute `http`/`https` URL with host and no credentials; `Read` boolean. |
 | [`tenantports.WorkspaceService`](../../internal/modules/tenant/ports/inbound.go) | `tenantports.AddMemberInput` | `EnsureProvisionedUser`, `Require`, `CreateWorkspace`, `ListWorkspaces`, `ListMembers`, `AddMember`, `ChangeMemberRole`, `RemoveMember`, `TransferOwnership` | Workspace `Name` required; roles `owner`, `admin`, `member`; single active owner invariant enforced under workspace row lock. |
 
-Domain constructors trim surrounding whitespace from text fields. Update operations replace editable fields while preserving `ID` and `CreatedAt`. List methods normalize pages below 1 to `1`, default `pageSize` below 1 to `20`, cap `pageSize` at `100`, and order items by ascending ID.
+Domain constructors trim surrounding whitespace from text fields. Update operations replace editable fields while preserving `ID` and `CreatedAt`. List methods normalize pages below 1 to `1`, default `pageSize` below 1 to `20`, cap `pageSize` at `100`, and default to ascending ID for todos. Inbox, view and activity pages sort newest first.
 
 Client-safe errors use [`internal/shared/errors`](../../internal/shared/errors/errors.go) (`Invalid`, `NotFound`, `Conflict`, `Unauthenticated`, `PermissionDenied`, `Unavailable`, `Internal`) and preserve sentinel matching when wrapped with `Wrap`.
 
@@ -138,11 +138,11 @@ clears both todo columns in a trigger and cascades to the project's milestones.
 
 ### Schema, migrations, and startup readiness
 
-1. **Two-step schema migrations** ([`migrations.Run`](../../internal/platform/database/migrations/README.md)): acquires a PostgreSQL advisory lock, runs GORM `AutoMigrate` for additive model changes in [`database/models`](../../internal/platform/database/models), then applies Goose SQL migrations in [`migrations/migrators/sql`](../../internal/platform/database/migrations/migrators/sql) (`00001` baseline through `00006`, including label, project, and milestone integrity and RLS). Run it as a deployment step with a schema-owning role; the API never migrates.
+1. **Two-step schema migrations** ([`migrations.Run`](../../internal/platform/database/migrations/README.md)): acquires a PostgreSQL advisory lock, runs GORM `AutoMigrate` for additive model changes in [`database/models`](../../internal/platform/database/models), then applies Goose SQL migrations in [`migrations/migrators/sql`](../../internal/platform/database/migrations/migrators/sql) (`00001` baseline through `00007`, including label, project, and milestone integrity and RLS). Run it as a deployment step with a schema-owning role; the API never migrates.
 2. **Control plane:** [`internal/modules/tenant`](../../internal/modules/tenant) creates workspaces with an initial `owner` membership atomically, locks workspace rows during membership and ownership changes, and logs authorization denials with `correlation_id`, `actor_id`, and `tenant_id`.
 3. **Readiness:** `database.VerifyTenantSchemaReady` runs at startup (see `newRuntime`). Connection pools are opened once at startup, owned by the runtime, and closed on shutdown or `App.Close`.
 
-Integration tests in [`tests/integration`](../../tests/integration) run with `-tags=integration` and `TEST_DATABASE_ADMIN_DSN` against PostgreSQL 19 using a non-owner, non-`BYPASSRLS` runtime role. They cover migrations, commit/rollback/panic/cancellation/commit-time errors, nested, closed and foreign handles, lost-update protection, concurrent ownership transfers and email uniqueness, tenant scoping and RLS denial across tenants, pooled connection reuse, and persistence across `NewApp` instances.
+Integration tests in [`tests/integration`](../../tests/integration) run with `-tags=integration` and `TEST_DATABASE_ADMIN_DSN` against PostgreSQL 18 or newer using a non-owner, non-`BYPASSRLS` runtime role. They cover migrations, commit/rollback/panic/cancellation/commit-time errors, nested, closed and foreign handles, lost-update protection, concurrent ownership transfers and email uniqueness, tenant scoping and RLS denial across tenants, pooled connection reuse, and persistence across `NewApp` instances.
 
 ## User-created event
 
@@ -151,3 +151,55 @@ The shared runtime configures `UserService.CreateUser` to persist the user and a
 The outbox record alone does not deliver an event to a broker. The [optional application CDC relay](../../cmd/tools/README.md#optional-pgstream-outbox-relay) and the [separate proof stack](../../cmd/tools/pgstream/README.md) have distinct setups and documented delivery limitations.
 
 Dispatch is synchronous and in-process (exact event-type subscribers first, then wildcard subscribers). Subscriber errors and panics are logged without aborting subsequent subscribers, and post-commit publish failures are logged without failing the already committed creation. The runtime closes the bus, then the connection pool, in Fiber's `OnPostShutdown` hook (or `App.Close`) after active requests drain; see [ai-context/internal-eventbus-harness.md](../../ai-context/internal-eventbus-harness.md).
+
+## Collaboration transactions
+
+The runtime and in-process app share the same repositories and unit of work.
+The tenant inbox handles workspace grants and recipient data. Todo services
+handle recurrence, activity, comments, search and saved views. See the
+[HTTP contract](../http-api.md#workspace-invitations) for the exact transitions.
+
+### Invitations and inbox
+
+Recipients can lack a membership, so `invitations` and `notifications` are
+control-plane tables like memberships. A provisioned JWT establishes identity.
+Notification reads and updates always include the recipient. Invitation
+management requires the existing member-add permission. Recipient actions
+match the invited user, workspace and invitation. They acquire the workspace
+lock before the invitation lock, matching the membership lifecycle. Grant
+validation uses the sender's current active role and the existing add rules.
+A partial unique index permits one pending invitation per workspace and user.
+The service compares the injected clock to the deadline after locking.
+Lists derive expiry without jobs. Reinviting retires the expired row before
+inserting its replacement. Member removal invalidates outstanding grants.
+
+The existing outbox captures user creation for integration. There is no
+collaboration relay to run. Each invitation transition or todo activity inserts
+its notification directly in the same PostgreSQL transaction. The unique key
+is recipient, event type and source ID (invitation ID or activity ID).
+A duplicate key does nothing, including when the original has been read.
+A failure aborts the originating action. Retrying a rolled-back transaction
+can safely create its rows. There is no worker, acknowledgment protocol,
+external delivery guarantee or ordering across transactions. The inbox stores
+only IDs and type/timestamps, so resource reads still require normal authorization.
+
+### Todo lifecycle and views
+
+New tenant tables `todo_activities` and `todo_views` use the same tenant
+binding, explicit predicates and RLS policy as todos. Updates acquire requested
+assignee and parent locks before the todo row lock. Completion compares the
+locked before-image to the saved row. The same transaction inserts the child,
+copies labels with tenant-scoped INSERT SELECT, and records the successor ID
+on the parent's completion activity. A partial unique index limits each parent
+to one such record. The marker survives deletion of the child and disappears
+with the parent. Assignment changes and comments use activity IDs as event IDs.
+
+A view stores validated filters as JSONB. Creator and shared visibility are
+checked inside the tenant. The transaction holds an active membership lock
+and reads the current role. It locks the view during execution and checks
+referenced rows under key-share locks. Deleted associations leave a repairable
+view. Direct and saved queries use the same predicate builder, filtered count
+and fixed sort expressions. Label matching uses EXISTS to preserve cardinality.
+The default tenant/ID index and tenant/label/todo index support narrowing.
+Literal substring matching evaluates the remaining rows. Additional sort work
+and scans are possible for large workspaces.

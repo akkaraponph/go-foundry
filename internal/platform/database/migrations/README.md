@@ -52,3 +52,15 @@ PostgreSQL 18 or newer. `00005` replaces the existing Todo tenant/ID index with
 a unique index for the association foreign key. Rolling the Goose migrations
 back leaves the AutoMigrate tables and columns in place. Startup requires the
 organization RLS policies to be present.
+
+## Collaboration and recurrence
+
+Apply both migration steps before starting the new runtime. AutoMigrate adds
+nullable recurrence columns and the four collaboration tables. Existing todos
+have no rule and no history is synthesized. Goose `00007_collaboration.sql`
+adds role, deadline and recurrence checks, foreign keys, uniqueness for pending
+invitations, recipient events and successor creation, and tenant policies for
+`todo_views` and `todo_activities`. The global inbox and invitation tables use
+recipient and control-plane authorization. Rollback removes these constraints
+and policies but leaves tables and columns. Keep the updated runtime stopped
+until the forward migration is restored.

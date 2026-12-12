@@ -28,6 +28,7 @@ import (
 	"go-foundry/internal/platform/database/store"
 	"go-foundry/internal/platform/eventbus"
 	"go-foundry/internal/shared/configs"
+	"go-foundry/internal/shared/helpers"
 
 	"gorm.io/gorm"
 )
@@ -41,8 +42,11 @@ type runtime struct {
 	sqlDB      *sql.DB
 	bus        *eventbus.Bus
 	workspaces tenantports.WorkspaceService
+	inbox      tenantports.InboxService
 	users      coreports.UserService
 	todos      todoports.TenantTodoService
+	activity   todoports.ActivityService
+	views      todoports.ViewService
 	labels     todoports.TenantLabelService
 	projects   todoports.TenantProjectService
 	journal    journalports.TenantEntryService
@@ -88,19 +92,24 @@ func newRuntime(ctx context.Context, dbCfg configs.Database, logger *slog.Logger
 
 	uow := store.NewUnitOfWork(db)
 	todoRepo := todopg.NewTodoRepository(uow)
+	tenantRepo := tenantpg.NewWorkspaceRepository(uow)
 	workspaces := tenantservices.NewWorkspaceApplicationServiceWithCleanup(
-		tenantpg.NewWorkspaceRepository(uow), uow, todoRepo, logger,
+		tenantRepo, uow, todoRepo, logger,
 	)
 	workspaceAuth := coreports.WorkspaceAuthorizer(workspaces)
+	todos := todoservices.NewTodoService(workspaceAuth, uow, todoRepo)
 	return &runtime{
 		db:         db,
 		sqlDB:      sqlDB,
 		bus:        bus,
 		workspaces: workspaces,
+		inbox:      tenantservices.NewInbox(tenantRepo, uow, helpers.WithClock, logger),
 		users: coreservices.NewUserServiceWithOutboxPublisher(
 			userpg.NewUserRepository(uow), userpg.NewOutboxRepository(uow), uow, eventsadapter.Publisher{Bus: bus}, logger,
 		),
-		todos:    todoservices.NewTodoService(workspaceAuth, uow, todoRepo),
+		todos:    todos,
+		activity: todos,
+		views:    todos,
 		labels:   todoservices.NewLabelService(workspaceAuth, uow, todoRepo),
 		projects: todoservices.NewProjectService(workspaceAuth, uow, todoRepo),
 		journal:  journalservices.NewJournalService(workspaceAuth, uow, journalpg.NewJournalEntryRepository(uow)),

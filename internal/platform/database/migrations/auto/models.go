@@ -18,5 +18,9 @@ func All() []any {
 		&models.TodoLabel{},
 		&models.JournalEntry{},
 		&models.ReadingListItem{},
+		&models.Invitation{},
+		&models.Notification{},
+		&models.TodoActivity{},
+		&models.TodoView{},
 	}
 }

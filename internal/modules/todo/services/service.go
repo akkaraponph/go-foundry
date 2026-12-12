@@ -38,7 +38,7 @@ type TodoService struct {
 }
 
 // NewTodoService constructs a tenant-scoped todo service.
-func NewTodoService(auth ports.Authorizer, uow *store.UnitOfWork, repo ports.TenantTodoRepository) ports.TenantTodoService {
+func NewTodoService(auth ports.Authorizer, uow *store.UnitOfWork, repo ports.TenantTodoRepository) *TodoService {
 	return &TodoService{
 		auth: auth,
 		uow:  uow,
@@ -66,6 +66,10 @@ func (s *TodoService) Create(ctx context.Context, actor coreports.UserID, tenant
 	if err != nil {
 		return mo.Err[coredomain.Todo](mapTodoError(err))
 	}
+	record.Recurrence = input.Recurrence
+	if err = record.Recurrence.Validate(record.DueAt); err != nil {
+		return mo.Err[coredomain.Todo](err)
+	}
 	var out coredomain.Todo
 	if err := s.uow.UnitOfWork(ctx, func(txCtx context.Context) error {
 		txCtx, err := helpers.BindTenant(txCtx, s.uow, access)
@@ -86,6 +90,9 @@ func (s *TodoService) Create(ctx context.Context, actor coreports.UserID, tenant
 		}
 		if err := s.repo.CreateTodo(txCtx, access.TenantID, record); err != nil {
 			return mapTodoError(err)
+		}
+		if err := s.recordChanges(txCtx, access, coredomain.Todo{}, record); err != nil {
+			return err
 		}
 		out = record
 		return nil
@@ -148,16 +155,8 @@ func (s *TodoService) ListFiltered(ctx context.Context, actor coreports.UserID, 
 		if err != nil {
 			return err
 		}
-		items, err := s.repo.ListTodos(txCtx, access.TenantID, normalizedFilter, page, pageSize)
-		if err != nil {
-			return mapTodoError(err)
-		}
-		count, err := s.repo.CountTodos(txCtx, access.TenantID, normalizedFilter)
-		if err != nil {
-			return mapTodoError(err)
-		}
-		out = ports.TodoPage{Items: items, Count: count}
-		return nil
+		out, err = s.todoPage(txCtx, access.TenantID, normalizedFilter, page, pageSize)
+		return err
 	}); err != nil {
 		return mo.Err[ports.TodoPage](err)
 	}
@@ -211,9 +210,24 @@ func (s *TodoService) Update(ctx context.Context, actor coreports.UserID, tenant
 		if err != nil {
 			return err
 		}
+		// Lock after assignee and parent locks, before checking transitions.
+		existing, err = s.repo.LockTodo(txCtx, access.TenantID, id)
+		if err != nil {
+			return mapTodoError(err)
+		}
+		updated.Recurrence = existing.Recurrence
+		if input.RecurrenceSet || input.Recurrence != nil {
+			updated.Recurrence = input.Recurrence
+		}
+		if err = updated.Recurrence.Validate(updated.DueAt); err != nil {
+			return err
+		}
 		saved, err := s.repo.UpdateTodo(txCtx, access.TenantID, updated, previous)
 		if err != nil {
 			return mapTodoError(err)
+		}
+		if err := s.recordChanges(txCtx, access, existing, saved); err != nil {
+			return err
 		}
 		out = saved
 		return nil
@@ -251,7 +265,11 @@ func (s *TodoService) Delete(ctx context.Context, actor coreports.UserID, tenant
 }
 
 func normalizeTodoFilter(filter ports.TodoFilter) (ports.TodoFilter, error) {
+	if !filter.ValidSearchSort() || !filter.ValidCombination() {
+		return ports.TodoFilter{}, errInvalidFilter
+	}
 	out := ports.TodoFilter{
+		Search: strings.TrimSpace(filter.Search), Sort: filter.Sort,
 		Unassigned: filter.Unassigned,
 		Completed:  filter.Completed,
 		HasDueDate: filter.HasDueDate,
@@ -272,13 +290,10 @@ func normalizeTodoFilter(filter ports.TodoFilter) (ports.TodoFilter, error) {
 	}
 	if filter.AssigneeID != nil {
 		trimmed := strings.TrimSpace(*filter.AssigneeID)
-		if trimmed == "" {
+		if trimmed == "" || strings.ContainsRune(trimmed, 0) {
 			return ports.TodoFilter{}, errInvalidFilter
 		}
 		out.AssigneeID = &trimmed
-	}
-	if out.AssigneeID != nil && out.Unassigned != nil && *out.Unassigned {
-		return ports.TodoFilter{}, errInvalidFilter
 	}
 	if filter.DueBefore != nil {
 		utc := filter.DueBefore.UTC()
@@ -287,12 +302,6 @@ func normalizeTodoFilter(filter ports.TodoFilter) (ports.TodoFilter, error) {
 	if filter.DueAfter != nil {
 		utc := filter.DueAfter.UTC()
 		out.DueAfter = &utc
-	}
-	if out.HasDueDate != nil && !*out.HasDueDate && (out.DueBefore != nil || out.DueAfter != nil) {
-		return ports.TodoFilter{}, errInvalidFilter
-	}
-	if out.DueAfter != nil && out.DueBefore != nil && out.DueAfter.After(*out.DueBefore) {
-		return ports.TodoFilter{}, errInvalidFilter
 	}
 	return out, nil
 }
@@ -317,4 +326,16 @@ func mapTodoError(err error) error {
 	default:
 		return err
 	}
+}
+
+func (s *TodoService) todoPage(ctx context.Context, w coreports.TenantID, f ports.TodoFilter, p, size int) (ports.TodoPage, error) {
+	items, e := s.repo.ListTodos(ctx, w, f, p, size)
+	if e != nil {
+		return ports.TodoPage{}, mapTodoError(e)
+	}
+	count, e := s.repo.CountTodos(ctx, w, f)
+	if e != nil {
+		return ports.TodoPage{}, mapTodoError(e)
+	}
+	return ports.TodoPage{Items: items, Count: count}, nil
 }

@@ -130,8 +130,11 @@ func newTenantFiberApp(rt *runtime, verifier middlewares.TokenVerifier, logger *
 
 	auth := middlewares.ProvisionedJWTGuard(verifier, workspaces, logger)
 	app.Use("/workspaces", auth)
+	tenanthandlers.RegisterInbox(app, auth, rt.inbox)
 	tenanthandlers.RegisterRoutes(app, tenanthandlers.NewWorkspaceHandler(workspaces))
 	todohandlers.RegisterTenantRoutes(app, todohandlers.NewTodoHandler(workspaces, rt.todos))
+	todohandlers.RegisterActivityRoutes(app, rt.activity)
+	todohandlers.RegisterViewRoutes(app, rt.views)
 	todohandlers.RegisterLabelRoutes(app, todohandlers.NewLabelHandler(workspaces, rt.labels))
 	todohandlers.RegisterProjectRoutes(app, todohandlers.NewProjectHandler(workspaces, rt.projects))
 	journalhandlers.RegisterTenantRoutes(app, journalhandlers.NewJournalHandler(workspaces, rt.journal))

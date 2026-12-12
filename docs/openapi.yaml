@@ -193,7 +193,7 @@ paths:
       operationId: listTodos
       summary: List workspace todos
       description: >-
-        Returns workspace todos in ascending ID order, optionally filtered by
+        Returns workspace todos in ascending ID order by default, optionally filtered by
         assignee, completion, due date, label, project, and milestone. metadata.pagination.count reflects
         the total number of todos matching the active filters.
       security: [{ bearerAuth: [] }]
@@ -209,6 +209,14 @@ paths:
         - { $ref: '#/components/parameters/TodoDueBefore' }
         - { $ref: '#/components/parameters/TodoDueAfter' }
         - { $ref: '#/components/parameters/TodoHasDueDate' }
+        - name: search
+          in: query
+          description: Case-insensitive literal substring of title or description, trimmed.
+          schema: { type: string, minLength: 1, x-max-bytes: 200 }
+        - name: sort
+          in: query
+          description: Leading minus for descending. Null due dates last. ID ascending breaks ties.
+          schema: { $ref: '#/components/schemas/TodoSort' }
       responses:
         '200': { $ref: '#/components/responses/TodoPage' }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -750,6 +758,327 @@ paths:
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '500': { $ref: '#/components/responses/InternalError' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /workspaces/{workspaceID}/invitations:
+    parameters:
+      - { $ref: '#/components/parameters/WorkspaceID' }
+    post:
+      tags: [Workspaces]
+      operationId: inviteUser
+      summary: Invite an existing user for seven days without sending email
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InvitationRequest' }
+      responses:
+        '201': { $ref: '#/components/responses/Invitation' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    get:
+      tags: [Workspaces]
+      operationId: listWorkspaceInvitations
+      summary: List all workspace invitations as owner or admin
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+      responses:
+        '200': { $ref: '#/components/responses/InvitationPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /invitations:
+    get:
+      tags: [Workspaces]
+      operationId: listPendingInvitations
+      summary: List my unexpired pending invitations
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+      responses:
+        '200': { $ref: '#/components/responses/InvitationPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /workspaces/{workspaceID}/invitations/{invitationID}/accept:
+    parameters:
+      - { $ref: '#/components/parameters/WorkspaceID' }
+      - { name: invitationID, in: path, required: true, schema: { type: string, minLength: 1 } }
+    post:
+      tags: [Workspaces]
+      operationId: acceptInvitation
+      summary: Accept as recipient. Repeats return the same result. Conflicting transitions return 409.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/Invitation' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /workspaces/{workspaceID}/invitations/{invitationID}/decline:
+    parameters:
+      - { $ref: '#/components/parameters/WorkspaceID' }
+      - { name: invitationID, in: path, required: true, schema: { type: string, minLength: 1 } }
+    post:
+      tags: [Workspaces]
+      operationId: declineInvitation
+      summary: Decline as recipient. Repeats return the same result. Conflicting transitions return 409.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/Invitation' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /workspaces/{workspaceID}/invitations/{invitationID}/revoke:
+    parameters:
+      - { $ref: '#/components/parameters/WorkspaceID' }
+      - { name: invitationID, in: path, required: true, schema: { type: string, minLength: 1 } }
+    post:
+      tags: [Workspaces]
+      operationId: revokeInvitation
+      summary: Revoke as owner or admin. Repeats return the same result. Conflicting transitions return 409.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/Invitation' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /notifications:
+    get:
+      tags: [Workspaces]
+      operationId: listNotifications
+      summary: List my in-app notifications
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+        - { name: read, in: query, schema: { type: boolean }, description: Omit for both read and unread. }
+      responses:
+        '200': { $ref: '#/components/responses/NotificationPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /notifications/{notificationID}/read:
+    parameters:
+      - { name: notificationID, in: path, required: true, schema: { type: string, minLength: 1 } }
+    patch:
+      tags: [Workspaces]
+      operationId: markRead
+      summary: Mark my notification read and preserve the first read time
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /notifications/read-all:
+    post:
+      tags: [Workspaces]
+      operationId: markAllRead
+      summary: Mark all my unread notifications read idempotently
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /workspaces/{workspaceID}/todos/{id}/comments:
+    parameters:
+      - { $ref: '#/components/parameters/WorkspaceID' }
+      - { name: id, in: path, required: true, schema: { type: string, minLength: 1 } }
+    post:
+      tags: [Todos]
+      operationId: commentTodo
+      summary: Comment and notify a different assignee
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CommentRequest' }
+      responses:
+        '201': { $ref: '#/components/responses/TodoActivity' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /workspaces/{workspaceID}/todos/{id}/activity:
+    parameters:
+      - { $ref: '#/components/parameters/WorkspaceID' }
+      - { name: id, in: path, required: true, schema: { type: string, minLength: 1 } }
+    get:
+      tags: [Todos]
+      operationId: listTodoActivity
+      summary: List workspace todo activity including comments
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+      responses:
+        '200': { $ref: '#/components/responses/TodoActivityPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /workspaces/{workspaceID}/todo-views:
+    parameters:
+      - { $ref: '#/components/parameters/WorkspaceID' }
+    post:
+      tags: [Todos]
+      operationId: createTodoView
+      summary: Save validated filters in this workspace
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ViewRequest' }
+      responses:
+        '201': { $ref: '#/components/responses/TodoView' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    get:
+      tags: [Todos]
+      operationId: listTodoViews
+      summary: List shared and my private views
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+      responses:
+        '200': { $ref: '#/components/responses/TodoViewPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /workspaces/{workspaceID}/todo-views/{viewID}:
+    parameters:
+      - { $ref: '#/components/parameters/WorkspaceID' }
+      - { name: viewID, in: path, required: true, schema: { type: string, minLength: 1 } }
+    get:
+      tags: [Todos]
+      operationId: getTodoView
+      summary: Read a visible view
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/TodoView' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    put:
+      tags: [Todos]
+      operationId: updateTodoView
+      summary: Replace my view or manage a shared view as owner or admin
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ViewRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/TodoView' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    delete:
+      tags: [Todos]
+      operationId: deleteTodoView
+      summary: Delete my view or manage a shared view as owner or admin
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /workspaces/{workspaceID}/todo-views/{viewID}/todos:
+    parameters:
+      - { $ref: '#/components/parameters/WorkspaceID' }
+      - { name: viewID, in: path, required: true, schema: { type: string, minLength: 1 } }
+    get:
+      tags: [Todos]
+      operationId: executeTodoView
+      summary: Run with current access. Missing label, project or milestone returns 409.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+      responses:
+        '200': { $ref: '#/components/responses/TodoPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
 components:
   securitySchemes:
     bearerAuth:
@@ -843,6 +1172,106 @@ components:
       description: Filter by due date presence ("true" for todos with due_at set, "false" for todos without due_at). Cannot combine has_due_date=false with due_before or due_after.
       schema: { type: boolean }
   schemas:
+    Recurrence:
+      type: object
+      additionalProperties: false
+      required: [frequency, interval]
+      description: Advance the UTC due date, clamping to the last valid day of the target month. Inclusive UTC end date.
+      example: { frequency: monthly, interval: 1, ends_on: '2027-12-31' }
+      properties:
+        frequency: { type: string, enum: [daily, weekly, monthly] }
+        interval: { type: integer, minimum: 1, maximum: 365 }
+        ends_on: { type: [string, 'null'], format: date }
+    TodoSort:
+      type: string
+      enum: [created_at, '-created_at', due_at, '-due_at', title, '-title']
+    TodoFilters:
+      type: object
+      additionalProperties: false
+      description: Same predicates and combination rules as listTodos. Excludes pagination.
+      properties:
+        search: { type: string, minLength: 1, x-max-bytes: 200 }
+        sort: { $ref: '#/components/schemas/TodoSort' }
+        label_id: { type: string, minLength: 1 }
+        project_id: { type: string, minLength: 1 }
+        milestone_id: { type: string, minLength: 1 }
+        assignee_id: { type: string, minLength: 1 }
+        completed: { type: boolean }
+        unassigned: { type: boolean }
+        has_due_date: { type: boolean }
+        due_before: { type: string, format: date-time }
+        due_after: { type: string, format: date-time }
+    ViewRequest:
+      type: object
+      additionalProperties: false
+      required: [name, filters]
+      example: { name: Review, shared: true, filters: { completed: false, search: beta, sort: due_at } }
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        shared: { type: boolean, default: false }
+        filters: { $ref: '#/components/schemas/TodoFilters' }
+    TodoView:
+      type: object
+      required: [id, creator_id, created_at, name, shared, filters]
+      properties:
+        id: { type: string }
+        creator_id: { type: string }
+        created_at: { type: string, format: date-time }
+        name: { type: string }
+        shared: { type: boolean }
+        filters: { $ref: '#/components/schemas/TodoFilters' }
+    InvitationRequest:
+      type: object
+      additionalProperties: false
+      required: [email, role]
+      properties:
+        email: { type: string, format: email, x-max-bytes: 254 }
+        role: { type: string, enum: [member, admin], description: Only owners may invite admins. }
+    Invitation:
+      type: object
+      required: [id, workspace_id, inviter_id, invited_user_id, role, status, created_at, expires_at]
+      properties:
+        id: { type: string }
+        workspace_id: { type: string }
+        inviter_id: { type: string }
+        invited_user_id: { type: string }
+        role: { type: string, enum: [member, admin] }
+        status: { type: string, enum: [pending, accepted, declined, revoked, expired] }
+        created_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time, description: Exclusive deadline seven days after creation. }
+    Notification:
+      type: object
+      required: [id, recipient_id, workspace_id, type, payload, created_at, read_at]
+      properties:
+        id: { type: string }
+        recipient_id: { type: string }
+        workspace_id: { type: string }
+        type: { type: string, enum: [invitation.received, invitation.accepted, invitation.declined, todo.assigned, todo.commented] }
+        payload:
+          type: object
+          additionalProperties: false
+          required: [resource_id]
+          properties:
+            resource_id: { type: string, description: Invitation or todo ID. Grants no access. }
+        created_at: { type: string, format: date-time }
+        read_at: { type: [string, 'null'], format: date-time }
+    CommentRequest:
+      type: object
+      required: [body]
+      additionalProperties: false
+      properties:
+        body: { type: string, minLength: 1, x-max-bytes: 2000 }
+    TodoActivity:
+      type: object
+      required: [id, todo_id, actor_id, kind, created_at]
+      properties:
+        id: { type: string }
+        todo_id: { type: string }
+        actor_id: { type: string }
+        kind: { type: string, enum: [assigned, commented, completed, reopened] }
+        body: { type: string }
+        next_id: { type: string }
+        created_at: { type: string, format: date-time }
     Envelope:
       type: object
       required: [status_code, data, message, metadata]
@@ -909,6 +1338,11 @@ components:
       additionalProperties: false
       required: [title]
       properties:
+        recurrence:
+          description: Requires due_at. Omit on PUT to preserve or send null to clear. Completion creates one incomplete successor.
+          oneOf:
+            - { $ref: '#/components/schemas/Recurrence' }
+            - { type: 'null' }
         title: { type: string, description: Trimmed and non-blank; maximum 200 UTF-8 bytes., x-max-bytes: 200 }
         description: { type: string, description: Trimmed; maximum 2000 UTF-8 bytes., x-max-bytes: 2000, default: '' }
         completed: { type: boolean, default: false, description: Null is rejected. }
@@ -981,8 +1415,13 @@ components:
         previous_owner_role: { type: string, enum: [admin] }
     Todo:
       type: object
-      required: [id, title, description, completed, assignee_id, due_at, project_id, milestone_id, created_at]
+      required: [id, title, description, completed, assignee_id, due_at, project_id, milestone_id, created_at, recurrence]
       properties:
+        recurrence:
+          description: Requires due_at. Omit on PUT to preserve or send null to clear. Completion creates one incomplete successor.
+          oneOf:
+            - { $ref: '#/components/schemas/Recurrence' }
+            - { type: 'null' }
         id: { type: string }
         title: { type: string }
         description: { type: string }
@@ -1160,7 +1599,7 @@ components:
           schema: { $ref: '#/components/schemas/TodoEnvelope' }
     TodoPage:
       headers: *standardResponseHeaders
-      description: Todos in ascending ID order.
+      description: Todos in the requested order, with ascending ID ties.
       content:
         application/json:
           schema:
@@ -1293,6 +1732,87 @@ components:
                 properties:
                   data: { type: array, items: { $ref: '#/components/schemas/Milestone' } }
                   metadata: { $ref: '#/components/schemas/PageMetadata' }
+    Invitation:
+      headers: *standardResponseHeaders
+      description: Invitation record.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: '#/components/schemas/Envelope' }
+              - type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Invitation' }
+    InvitationPage:
+      headers: *standardResponseHeaders
+      description: Invitation page in descending creation and ID order.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: '#/components/schemas/Envelope' }
+              - type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Invitation' } }
+                  metadata: { $ref: '#/components/schemas/PageMetadata' }
+    NotificationPage:
+      headers: *standardResponseHeaders
+      description: Notification page in descending creation and ID order.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: '#/components/schemas/Envelope' }
+              - type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Notification' } }
+                  metadata: { $ref: '#/components/schemas/PageMetadata' }
+    TodoActivity:
+      headers: *standardResponseHeaders
+      description: TodoActivity record.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: '#/components/schemas/Envelope' }
+              - type: object
+                properties:
+                  data: { $ref: '#/components/schemas/TodoActivity' }
+    TodoActivityPage:
+      headers: *standardResponseHeaders
+      description: TodoActivity page in descending creation and ID order.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: '#/components/schemas/Envelope' }
+              - type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/TodoActivity' } }
+                  metadata: { $ref: '#/components/schemas/PageMetadata' }
+    TodoView:
+      headers: *standardResponseHeaders
+      description: TodoView record.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: '#/components/schemas/Envelope' }
+              - type: object
+                properties:
+                  data: { $ref: '#/components/schemas/TodoView' }
+    TodoViewPage:
+      headers: *standardResponseHeaders
+      description: TodoView page in descending creation and ID order.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: '#/components/schemas/Envelope' }
+              - type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/TodoView' } }
+                  metadata: { $ref: '#/components/schemas/PageMetadata' }
     NoContent:
       headers: *standardResponseHeaders
       description: Operation succeeded with an empty response body.
@@ -1314,7 +1834,7 @@ components:
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
     Conflict:
       headers: *standardResponseHeaders
-      description: Membership or ownership conflict, duplicate workspace label name, or concurrent todo assignment change.
+      description: Membership, ownership, invitation, stale view reference, duplicate label or todo assignment conflict.
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
     PayloadTooLarge:
       headers: *standardResponseHeaders

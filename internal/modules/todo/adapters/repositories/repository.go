@@ -66,6 +66,11 @@ func (r *TodoRepository) CreateTodo(ctx context.Context, tenantID coreports.Tena
 		MilestoneID: todo.MilestoneID,
 		CreatedAt:   todo.CreatedAt.UTC(),
 	}
+	if rule := todo.Recurrence; rule != nil {
+		row.Frequency = &rule.Frequency
+		row.RecurrenceInterval = &rule.Interval
+		row.EndsOn = rule.EndsOn
+	}
 	if err := tx.Create(&row).Error; err != nil {
 		return database.ClassifyError(ctx, err)
 	}
@@ -79,7 +84,7 @@ func (r *TodoRepository) GetTodoByID(ctx context.Context, tenantID coreports.Ten
 	}
 	var row models.Todo
 	if err := tx.
-		Select("id", "tenant_id", "title", "description", "completed", "assignee_id", "due_at", "project_id", "milestone_id", "created_at").
+		Select("id", "tenant_id", "title", "description", "completed", "assignee_id", "due_at", "project_id", "milestone_id", "created_at", "frequency", "recurrence_interval", "ends_on").
 		Where("tenant_id = ? AND id = ?", string(tenantID), id).
 		Take(&row).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -102,11 +107,11 @@ func (r *TodoRepository) ListTodos(ctx context.Context, tenantID coreports.Tenan
 	offset := (page - 1) * pageSize
 	var rows []models.Todo
 	if err := applyTodoFilter(
-		tx.Select("id", "tenant_id", "title", "description", "completed", "assignee_id", "due_at", "project_id", "milestone_id", "created_at"),
+		tx.Select("id", "tenant_id", "title", "description", "completed", "assignee_id", "due_at", "project_id", "milestone_id", "created_at", "frequency", "recurrence_interval", "ends_on"),
 		tenantID,
 		filter,
 	).
-		Order("id ASC").
+		Order(todoOrder(filter.Sort)).
 		Limit(pageSize).
 		Offset(offset).
 		Find(&rows).Error; err != nil {
@@ -140,6 +145,10 @@ func (r *TodoRepository) UpdateTodo(ctx context.Context, tenantID coreports.Tena
 	fields := map[string]any{
 		"title": todo.Title, "description": todo.Description, "completed": todo.Completed,
 		"assignee_id": todo.AssigneeID, "due_at": todo.DueAt,
+	}
+	fields["frequency"], fields["recurrence_interval"], fields["ends_on"] = nil, nil, nil
+	if rule := todo.Recurrence; rule != nil {
+		fields["frequency"], fields["recurrence_interval"], fields["ends_on"] = rule.Frequency, rule.Interval, rule.EndsOn
 	}
 	var row models.Todo
 	query := tx.Model(&row).Clauses(clause.Returning{}).
@@ -218,6 +227,9 @@ func (r *TodoRepository) UnassignMemberTodos(ctx context.Context, tenantID corep
 
 func applyTodoFilter(query *gorm.DB, tenantID coreports.TenantID, filter ports.TodoFilter) *gorm.DB {
 	query = query.Where("tenant_id = ?", string(tenantID))
+	if filter.Search != "" {
+		query = query.Where("(strpos(lower(title),lower(?))>0 OR strpos(lower(description),lower(?))>0)", filter.Search, filter.Search)
+	}
 	if filter.LabelID != nil {
 		query = query.Where(`EXISTS (
 			SELECT 1 FROM todo_labels
@@ -262,7 +274,12 @@ func applyTodoFilter(query *gorm.DB, tenantID coreports.TenantID, filter ports.T
 }
 
 func toDomainTodo(row models.Todo) coredomain.Todo {
+	var rule *coredomain.Recurrence
+	if row.Frequency != nil && row.RecurrenceInterval != nil {
+		rule = &coredomain.Recurrence{Frequency: *row.Frequency, Interval: *row.RecurrenceInterval, EndsOn: row.EndsOn}
+	}
 	return coredomain.Todo{
+		Recurrence:  rule,
 		ID:          row.ID,
 		Title:       row.Title,
 		Description: row.Description,
@@ -289,4 +306,24 @@ func utcTimePtr(v *time.Time) *time.Time {
 	}
 	t := v.UTC()
 	return &t
+}
+
+// Only constants from this allowlist can reach ORDER BY.
+func todoOrder(sort string) string {
+	switch sort {
+	case "created_at":
+		return "created_at ASC, id ASC"
+	case "-created_at":
+		return "created_at DESC, id ASC"
+	case "due_at":
+		return "due_at ASC NULLS LAST, id ASC"
+	case "-due_at":
+		return "due_at DESC NULLS LAST, id ASC"
+	case "title":
+		return "title ASC, id ASC"
+	case "-title":
+		return "title DESC, id ASC"
+	default:
+		return "id ASC"
+	}
 }

@@ -81,3 +81,11 @@ production backup/restore owner or recovery-time/recovery-point target.
 The integration suite demonstrates recovery after a pooled PostgreSQL backend
 is terminated and then allowed to reconnect. It does not simulate every proxy,
 network partition, failover, or server restart behavior in a deployment.
+
+## Collaboration readiness
+
+Run migrations through `00007` before rollout. Startup checks all 15 tables,
+nine finalized tenant columns and RLS policies, the active-owner index,
+the recurrence constraint and three collaboration uniqueness indexes.
+The inbox joins the originating transaction and starts no background work.
+See [collaboration transactions](architecture/architecture.md#collaboration-transactions).

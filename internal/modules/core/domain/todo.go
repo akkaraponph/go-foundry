@@ -14,6 +14,7 @@ var (
 
 // Todo represents a task and its completion state.
 type Todo struct {
+	Recurrence  *Recurrence
 	ID          string
 	Title       string
 	Description string

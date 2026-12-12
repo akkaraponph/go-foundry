@@ -12,15 +12,17 @@ type TodoInput = coreports.TodoInput
 
 // TodoFilter narrows workspace todo listings. Nil fields impose no filter.
 type TodoFilter struct {
-	LabelID     *string
-	ProjectID   *string
-	MilestoneID *string
-	AssigneeID  *string
-	Unassigned  *bool
-	Completed   *bool
-	DueBefore   *time.Time
-	DueAfter    *time.Time
-	HasDueDate  *bool
+	Search      string     `json:"search,omitempty"`
+	Sort        string     `json:"sort,omitempty"`
+	LabelID     *string    `json:"label_id,omitempty"`
+	ProjectID   *string    `json:"project_id,omitempty"`
+	MilestoneID *string    `json:"milestone_id,omitempty"`
+	AssigneeID  *string    `json:"assignee_id,omitempty"`
+	Unassigned  *bool      `json:"unassigned,omitempty"`
+	Completed   *bool      `json:"completed,omitempty"`
+	DueBefore   *time.Time `json:"due_before,omitempty"`
+	DueAfter    *time.Time `json:"due_after,omitempty"`
+	HasDueDate  *bool      `json:"has_due_date,omitempty"`
 }
 
 // PreviousTodoAssignment is the expected state when a write changes the

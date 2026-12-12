@@ -37,6 +37,17 @@ server never migrates the schema itself and never falls back to another store.
 | GET, POST | `/workspaces/:workspaceID/members` | List members; add a member |
 | PATCH, DELETE | `/workspaces/:workspaceID/members/:userID` | Change a role; remove a member |
 | POST | `/workspaces/:workspaceID/ownership-transfers` | Transfer ownership |
+| GET, POST | `/workspaces/:workspaceID/invitations` | All workspace invitations or a new invitation (`201`) |
+| GET | `/invitations` | My pending invitations |
+| POST | `/workspaces/:workspaceID/invitations/:invitationID/accept`, `/decline`, `/revoke` | Resolved invitation |
+| GET | `/notifications` | My notifications, optionally filtered by `read` |
+| PATCH | `/notifications/:notificationID/read` | Mark one read (`204`) |
+| POST | `/notifications/read-all` | Mark all read (`204`) |
+| POST | `/workspaces/:workspaceID/todos/:id/comments` | New comment activity (`201`) |
+| GET | `/workspaces/:workspaceID/todos/:id/activity` | Todo activity page |
+| GET, POST | `/workspaces/:workspaceID/todo-views` | Visible views or a new saved view (`201`) |
+| GET, PUT, DELETE | `/workspaces/:workspaceID/todo-views/:viewID` | View, replaced view, or `204` |
+| GET | `/workspaces/:workspaceID/todo-views/:viewID/todos` | Matching todo page |
 | GET, POST | `/workspaces/:workspaceID/todos` | List and create todos. Filter by label, project, milestone, assignee, completion, and due date. |
 | GET, PUT, DELETE | `/workspaces/:workspaceID/todos/:id` | Read, update, or delete a todo |
 | GET, POST | `/workspaces/:workspaceID/labels` | List and create workspace labels |
@@ -51,8 +62,16 @@ server never migrates the schema itself and never falls back to another store.
 | GET, POST | `/workspaces/:workspaceID/reading-list/items` | List and create reading list items (`title`, `url`, `read`) |
 | GET, PUT, DELETE | `/workspaces/:workspaceID/reading-list/items/:id` | Read, replace, delete an item |
 
-Every `/workspaces` request needs a bearer JWT whose subject is an existing
-user. Non-members get a concealing `404`. The removed `legacy` runtime mode
+Run migration `00007` before deployment. Owners and admins can invite existing
+users for seven days. The in-app inbox records invitations, responses, todo
+assignments and comments by other users on assigned todos. No email, push,
+broker or worker is required. Completing a recurring todo generates at most
+one successor, including labels and project assignments. Search with
+`?search=launch&sort=due_at` and save filters privately or share them with
+the workspace. See [collaboration and recurrence](docs/http-api.md#workspace-invitations).
+
+Every application request other than the probes needs a bearer JWT whose subject is an existing
+user. Except for their invitation decisions, non-members accessing workspace resources get a concealing `404`. The removed `legacy` runtime mode
 (unauthenticated in-memory `/users`, `/journal-entries`, `/reading-list-items`)
 is rejected at startup (`APP_RUNTIME_MODE=legacy`); `tenant` is the only mode
 and the default. Users are global and have no HTTP endpoint: they are
@@ -97,6 +116,9 @@ the acting user and the workspace, and the service authorizes the actor first.
 | Field | Inbound port | Methods |
 | --- | --- | --- |
 | `app.Workspaces` | `tenantports.WorkspaceService` | `CreateWorkspace`, `ListWorkspaces`, `AddMember`, `Require`, ... |
+| `app.Inbox` | `tenantports.InboxService` | Invite users, resolve invitations, list and read notifications |
+| `app.Activity` | `todoports.ActivityService` | Comment and list todo activity |
+| `app.Views` | `todoports.ViewService` | Save, retrieve, list, delete and execute views |
 | `app.Users` | `coreports.UserService` | `CreateUser`, `GetUserByID`, `ListUsers` |
 | `app.Todo` | `todoports.TenantTodoService` | Create, read, filter, update, and delete todos |
 | `app.Labels` | `todoports.TenantLabelService` | Manage workspace labels and todo associations |
@@ -104,8 +126,9 @@ the acting user and the workspace, and the service authorizes the actor first.
 | `app.Journal` | `journalports.TenantEntryService` | `Create`, `GetByID`, `List`, `Update`, `Delete` |
 | `app.ReadingList` | `readingports.TenantItemService` | `Create`, `GetByID`, `List`, `Update`, `Delete` |
 
-List methods return records in ascending ID order (1-based `page`, default
-`page_size` 20, max 100) with the workspace's total count:
+Lists use 1-based pages (default size 20, maximum 100) with the scoped
+matching count. Inbox, activity and view lists show newest first. Todos
+default to ascending ID and support explicit sorting.
 
 ```go
 app, err := bootstrap.NewApp(ctx, cfg, logger)

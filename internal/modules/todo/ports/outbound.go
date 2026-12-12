@@ -9,6 +9,12 @@ import (
 
 // TenantTodoRepository persists workspace-scoped todos in PostgreSQL.
 type TenantTodoRepository interface {
+	ViewRepository
+	LockTodo(context.Context, coreports.TenantID, string) (coredomain.Todo, error)
+	RecordActivity(context.Context, coreports.TenantID, Activity, string) error
+	HasOccurrence(context.Context, coreports.TenantID, string) (bool, error)
+	CopyLabels(context.Context, coreports.TenantID, string, string) error
+	ListActivity(context.Context, coreports.TenantID, string, int, int) (ActivityPage, error)
 	CreateTodo(ctx context.Context, tenantID coreports.TenantID, todo coredomain.Todo) error
 	GetTodoByID(ctx context.Context, tenantID coreports.TenantID, id string) (coredomain.Todo, error)
 	ListTodos(ctx context.Context, tenantID coreports.TenantID, filter TodoFilter, page, pageSize int) ([]coredomain.Todo, error)

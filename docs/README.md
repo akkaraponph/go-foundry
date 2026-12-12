@@ -1,6 +1,6 @@
 # Backend developer guide
 
-This Go modular monolith runs a Fiber v3 HTTP API (`cmd/api`) backed by PostgreSQL. It has one runtime mode: bearer-JWT-authenticated, workspace-scoped endpoints (`/workspaces/...` for membership, todos, labels, projects, milestones, journal entries, and reading list items) protected by Row-Level Security, plus the `/health` and `/readyz` probes. The earlier in-memory `legacy` mode was removed. The same services are available to Go callers through `bootstrap.NewApp(ctx, cfg, logger)`.
+This Go modular monolith runs a Fiber v3 HTTP API (`cmd/api`) backed by PostgreSQL. It has one runtime mode: bearer-JWT-authenticated endpoints under `/workspaces`, `/invitations` and `/notifications`. Tenant resources use Row-Level Security. The service also provides control-plane membership and inbox operations and the `/health` and `/readyz` probes. The earlier in-memory `legacy` mode was removed. The same services are available to Go callers through `bootstrap.NewApp(ctx, cfg, logger)`.
 
 ## Run locally
 

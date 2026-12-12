@@ -8,6 +8,7 @@ import (
 
 	middlewares "go-foundry/internal/adapters/http/middlewares"
 	httputils "go-foundry/internal/adapters/http/utils"
+	coredomain "go-foundry/internal/modules/core/domain"
 	coreports "go-foundry/internal/modules/core/ports"
 	"go-foundry/internal/modules/todo/adapters/handlers/dto"
 	"go-foundry/internal/modules/todo/domain"
@@ -214,7 +215,15 @@ func (h *TodoHandler) validateTodoInput(
 	if !valid {
 		return ports.TodoInput{}, resourceValidationError(ctx, h.auth, actor, wsID, "invalid milestone_id")
 	}
+	var rule *coredomain.Recurrence
+	if r := req.Recurrence.Value; r != nil {
+		rule = &coredomain.Recurrence{Frequency: r.Frequency, Interval: r.Interval, EndsOn: r.EndsOn}
+		if rule.Validate(dueAt) != nil {
+			return ports.TodoInput{}, resourceValidationError(ctx, h.auth, actor, wsID, "invalid recurrence or missing due date")
+		}
+	}
 	return ports.TodoInput{
+		Recurrence: rule, RecurrenceSet: req.Recurrence.Set,
 		ProjectID: projectID, MilestoneID: milestoneID,
 		ProjectIDSet: req.ProjectID.Set, MilestoneIDSet: req.MilestoneID.Set,
 		Title:       strings.Clone(title),
@@ -237,7 +246,7 @@ func bindTodoListQuery(c fiber.Ctx) (ports.TodoFilter, int, int, error) {
 	queries := c.Queries()
 	for name := range queries {
 		switch name {
-		case "page", "page_size", "label_id", "project_id", "milestone_id", "assignee_id", "unassigned", "completed", "due_before", "due_after", "has_due_date":
+		case "search", "sort", "page", "page_size", "label_id", "project_id", "milestone_id", "assignee_id", "unassigned", "completed", "due_before", "due_after", "has_due_date":
 		default:
 			return ports.TodoFilter{}, 0, 0, fiber.NewError(fiber.StatusBadRequest, "unknown query parameter")
 		}
@@ -259,7 +268,15 @@ func bindTodoListQuery(c fiber.Ctx) (ports.TodoFilter, int, int, error) {
 		pageSize = parsed
 	}
 
-	var filter ports.TodoFilter
+	filter := ports.TodoFilter{Search: strings.TrimSpace(strings.Clone(queries["search"])), Sort: strings.Clone(queries["sort"])}
+	if !filter.ValidSearchSort() {
+		return ports.TodoFilter{}, 0, 0, fiber.NewError(400, "invalid search or sort")
+	}
+	for _, key := range []string{"search", "sort"} {
+		if _, ok := queries[key]; ok && (strings.TrimSpace(queries[key]) == "" || len(c.Request().URI().QueryArgs().PeekMulti(key)) != 1) {
+			return ports.TodoFilter{}, 0, 0, fiber.NewError(400, "invalid "+key)
+		}
+	}
 	for _, ref := range []struct {
 		name   string
 		target **string
@@ -277,7 +294,7 @@ func bindTodoListQuery(c fiber.Ctx) (ports.TodoFilter, int, int, error) {
 	}
 	if rawAssignee, ok := queries["assignee_id"]; ok {
 		trimmed := strings.TrimSpace(rawAssignee)
-		if trimmed == "" {
+		if trimmed == "" || strings.ContainsRune(trimmed, 0) {
 			return ports.TodoFilter{}, 0, 0, fiber.NewError(fiber.StatusBadRequest, "invalid assignee_id filter")
 		}
 		cloned := strings.Clone(trimmed)

@@ -5,7 +5,6 @@ import (
 	"errors"
 
 	domain "go-foundry/internal/modules/tenant/domain"
-	"go-foundry/internal/modules/tenant/ports"
 	"go-foundry/internal/platform/database"
 	"go-foundry/internal/platform/database/models"
 	"go-foundry/internal/platform/database/store"
@@ -24,7 +23,7 @@ type WorkspaceRepository struct {
 
 // NewWorkspaceRepository constructs a PostgreSQL control-plane repository bound to
 // uow's database handle.
-func NewWorkspaceRepository(uow *store.UnitOfWork) ports.TenantRepository {
+func NewWorkspaceRepository(uow *store.UnitOfWork) *WorkspaceRepository {
 	return &WorkspaceRepository{uow: uow}
 }
 
@@ -188,7 +187,12 @@ func (r *WorkspaceRepository) DeactivateMembership(ctx context.Context, tenantID
 	if res.RowsAffected == 0 {
 		return domain.ErrMemberNotFound
 	}
-	return nil
+	// A removed member cannot reuse an outstanding invitation after a
+	// direct add, or leave pending grants that revive on reactivation.
+	err = conn.Model(&models.Invitation{}).
+		Where("tenant_id=? AND status='pending' AND (inviter_id=? OR invited_user_id=?)", tenantID, userID, userID).
+		Update("status", gorm.Expr("CASE WHEN expires_at <= clock_timestamp() THEN 'expired' ELSE 'revoked' END")).Error
+	return database.ClassifyError(ctx, err)
 }
 
 func (r *WorkspaceRepository) SwapOwnership(ctx context.Context, tenantID domain.TenantID, previousOwnerID, newOwnerID domain.UserID) error {

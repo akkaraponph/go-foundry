@@ -22,7 +22,7 @@ func TestAllCoversEveryModelOnce(t *testing.T) {
 		}
 		tables[table] = true
 	}
-	want := []string{"journal_entries", "labels", "milestones", "outbox_events", "projects", "reading_list_items", "tenant_memberships", "tenants", "todo_labels", "todos", "users"}
+	want := []string{"invitations", "journal_entries", "labels", "milestones", "notifications", "outbox_events", "projects", "reading_list_items", "tenant_memberships", "tenants", "todo_activities", "todo_labels", "todo_views", "todos", "users"}
 	if got := slices.Sorted(maps.Keys(tables)); !slices.Equal(got, want) {
 		t.Fatalf("All tables = %v, want %v", got, want)
 	}

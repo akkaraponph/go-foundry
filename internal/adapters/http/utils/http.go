@@ -87,6 +87,10 @@ func BindPathParam(c fiber.Ctx, name, invalidMsg string) (string, error) {
 
 // BindPagination parses optional page and page_size query parameters.
 func BindPagination(c fiber.Ctx) (page, pageSize int, err error) {
+	return BindPaginationWithFilter(c, "")
+}
+
+func BindPaginationWithFilter(c fiber.Ctx, filter string) (page, pageSize int, err error) {
 	var request struct {
 		Page     string `query:"page"`
 		PageSize string `query:"page_size"`
@@ -95,7 +99,7 @@ func BindPagination(c fiber.Ctx) (page, pageSize int, err error) {
 		return 0, 0, fiber.NewError(fiber.StatusBadRequest, "invalid pagination")
 	}
 	for name := range c.Queries() {
-		if name != "page" && name != "page_size" {
+		if name != "page" && name != "page_size" && (filter == "" || name != filter) {
 			return 0, 0, fiber.NewError(fiber.StatusBadRequest, "unknown query parameter")
 		}
 	}
